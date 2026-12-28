@@ -1334,6 +1334,89 @@ $('match-go-chat').onclick = () => {
   }
 };
 
+// -------------------- Notifications (Sound, Toast, Title & Browser) --------------------
+const BASE_TITLE = 'Datting DUT — Kết nối sinh viên Huế & Đà Nẵng';
+let audioCtx = null;
+
+function playNotifSound() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.08);
+    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.22);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.24);
+  } catch {}
+}
+
+function updateNotifBtn() {
+  const btn = $('me-notif-btn');
+  if (!btn) return;
+  if (!('Notification' in window)) {
+    btn.textContent = '🔔 Thông báo (không hỗ trợ trên trình duyệt này)';
+    btn.disabled = true;
+    return;
+  }
+  if (Notification.permission === 'granted') {
+    btn.textContent = '🔔 Đã bật thông báo tin nhắn ✓';
+  } else if (Notification.permission === 'denied') {
+    btn.textContent = '🔕 Trình duyệt đang chặn thông báo';
+  } else {
+    btn.textContent = '🔔 Bật thông báo tin nhắn';
+  }
+}
+
+function notifyIncoming({ title, body, tab }) {
+  playNotifSound();
+  if (document.visibilityState === 'visible') {
+    toast(`${title}: ${body}`, 'ok');
+    return;
+  }
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try {
+      const n = new Notification(title, {
+        body,
+        icon: 'icons/icon.svg',
+        tag: 'datting-dut-' + (tab || 'msg')
+      });
+      n.onclick = () => {
+        window.focus();
+        if (tab) switchTab(tab);
+        n.close();
+      };
+    } catch {}
+  }
+}
+
+function updateDocumentTitle(unreadCount) {
+  document.title = unreadCount > 0 ? `(${unreadCount}) ${BASE_TITLE}` : BASE_TITLE;
+}
+
+if ($('me-notif-btn')) {
+  $('me-notif-btn').onclick = async () => {
+    if (!('Notification' in window)) return toast('Trình duyệt không hỗ trợ thông báo.', 'bad');
+    try {
+      const perm = await Notification.requestPermission();
+      updateNotifBtn();
+      if (perm === 'granted') {
+        playNotifSound();
+        toast('Đã bật thông báo tin nhắn!', 'ok');
+      } else {
+        toast('Bạn chưa cho phép thông báo trên trình duyệt.', 'bad');
+      }
+    } catch {
+      toast('Không bật được thông báo.', 'bad');
+    }
+  };
+}
+
 // -------------------- Matches & Chat --------------------
 async function loadMatches() {
   try {
@@ -1344,6 +1427,7 @@ async function loadMatches() {
     const badge = $('nav-unread-badge');
     badge.textContent = unreadTotal > 9 ? '9+' : String(unreadTotal);
     badge.hidden = unreadTotal === 0;
+    updateDocumentTitle(unreadTotal);
     if (state.activeTab === 'matches' && !state.activeMatch) renderMatches();
   } catch (err) {
     console.warn('loadMatches error', err);
@@ -2117,14 +2201,39 @@ function subscribeRealtime() {
     .channel('hhmt-realtime')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async payload => {
       const m = payload.new;
-      if (state.activeMatch && m.match_id === state.activeMatch.match_id) {
+      const isMine = m.sender_id === state.user.id;
+      const inThisChat = state.activeMatch && m.match_id === state.activeMatch.match_id;
+      if (inThisChat) {
         const msgs = await apiGetMessages(m.match_id);
         renderMessages(msgs);
-        if (m.sender_id !== state.user.id) await apiMarkRead(m.match_id);
+        if (!isMine) {
+          await apiMarkRead(m.match_id);
+          if (document.visibilityState !== 'visible') {
+            notifyIncoming({
+              title: state.activeMatch.display_name || 'Tin nhắn mới',
+              body: m.content,
+              tab: 'matches'
+            });
+          } else {
+            playNotifSound();
+          }
+        }
+      } else if (!isMine) {
+        const matchObj = state.matches.find(x => x.match_id === m.match_id);
+        notifyIncoming({
+          title: matchObj?.display_name || 'Tin nhắn mới',
+          body: m.content,
+          tab: 'matches'
+        });
       }
       loadMatches();
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'matches' }, () => {
+      notifyIncoming({
+        title: 'Tương hợp mới 🎉',
+        body: 'Bạn có một cuộc trò chuyện mới!',
+        tab: 'matches'
+      });
       loadMatches();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'global_messages' }, payload => {
@@ -2167,6 +2276,7 @@ async function bootstrapSession() {
 
 (async function init() {
   setThemeIcon();
+  updateNotifBtn();
   $('demo-banner').hidden = !IS_DEMO_MODE;
   try {
     state.schools = await apiLoadSchools();
