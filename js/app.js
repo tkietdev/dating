@@ -32,6 +32,7 @@ const state = {
   activeTab: 'discover',
   replyChat: null,
   replyGlobal: null,
+  globalAnon: false,
   introTarget: null,
   reportTargetUserId: null,
   reportTargetEmail: '',
@@ -2212,6 +2213,7 @@ async function apiGetGlobalMessages() {
 }
 
 async function apiSendGlobalMessage(content, replyToId = null) {
+  const isAnon = Boolean(state.globalAnon);
   if (IS_DEMO_MODE) {
     const db = loadDemoDB();
     if (!db.globalMessages) db.globalMessages = [];
@@ -2219,30 +2221,34 @@ async function apiSendGlobalMessage(content, replyToId = null) {
     const msg = {
       id: Date.now(),
       sender_id: state.user.id,
+      is_mine: true,
+      is_anonymous: isAnon,
       content,
       created_at: new Date().toISOString(),
-      display_name: state.profile.display_name || 'Sinh viên',
-      avatar_url: state.profile.avatar_url || null,
-      school_name: getSchoolName(state.profile.school_domain),
-      city: state.profile.city,
+      display_name: isAnon ? 'Sinh viên ẩn danh' : (state.profile.display_name || 'Sinh viên'),
+      avatar_url: isAnon ? null : (state.profile.avatar_url || null),
+      school_name: isAnon ? 'Ẩn danh' : getSchoolName(state.profile.school_domain),
+      city: isAnon ? null : state.profile.city,
       reply_to_id: orig ? orig.id : null,
-      reply_sender_name: orig ? (orig.display_name || 'Sinh viên') : null,
+      reply_sender_name: orig ? (orig.is_anonymous ? 'Sinh viên ẩn danh' : (orig.display_name || 'Sinh viên')) : null,
       reply_content: orig ? orig.content : null
     };
     db.globalMessages.push(msg);
     saveDemoDB(db);
     return msg;
   }
-  const payload = { sender_id: state.user.id, content };
+  const payload = { sender_id: state.user.id, content, is_anonymous: isAnon };
   if (replyToId) payload.reply_to_id = replyToId;
   const { error } = await sb.from('global_messages').insert(payload);
   if (error) {
-    if (replyToId) {
-      const retry = await sb.from('global_messages').insert({ sender_id: state.user.id, content });
-      if (retry.error) throw retry.error;
-      return;
+    // Fallback nếu chưa chạy supabase/upgrade-anonymous.sql
+    const fallback = { sender_id: state.user.id, content };
+    if (replyToId) fallback.reply_to_id = replyToId;
+    const retry = await sb.from('global_messages').insert(fallback);
+    if (retry.error) {
+      const retry2 = await sb.from('global_messages').insert({ sender_id: state.user.id, content });
+      if (retry2.error) throw retry2.error;
     }
-    throw error;
   }
 }
 
@@ -2421,46 +2427,65 @@ function renderGlobalMessages(msgs) {
     return;
   }
   msgs.forEach(m => {
-    const mine = m.sender_id === state.user.id;
+    const mine = m.is_mine === true || m.sender_id === state.user.id;
+    const isAnonMasked = Boolean(m.is_anonymous && (!m.sender_id || (!mine && !state.isAdmin)));
     const row = escapeEl('div', 'gmsg-row' + (mine ? ' mine' : ''));
 
     if (!mine) {
       const av = escapeEl('div', 'avatar gmsg-avatar');
-      renderAvatar(av, m, 34);
-      av.title = 'Xem hồ sơ ' + (m.display_name || 'bạn này');
-      av.onclick = () => openProfileView(m.sender_id, {
-        id: m.sender_id,
-        display_name: m.display_name,
-        city: m.city,
-        school_name: m.school_name,
-        avatar_url: m.avatar_url
-      });
+      if (isAnonMasked) {
+        av.style.width = '34px';
+        av.style.height = '34px';
+        av.style.background = 'linear-gradient(135deg, #64748b, #475569)';
+        av.style.fontSize = '17px';
+        av.textContent = '🎭';
+        av.title = 'Sinh viên ẩn danh';
+        av.onclick = () => toast('Tin nhắn ẩn danh — không thể xem hồ sơ.');
+      } else {
+        renderAvatar(av, m, 34);
+        av.title = 'Xem hồ sơ ' + (m.display_name || 'bạn này');
+        av.onclick = () => openProfileView(m.sender_id, {
+          id: m.sender_id,
+          display_name: m.display_name,
+          city: m.city,
+          school_name: m.school_name,
+          avatar_url: m.avatar_url
+        });
+      }
       row.appendChild(av);
     }
 
     const wrap = escapeEl('div', 'gmsg-wrap');
     if (!mine) {
       const head = escapeEl('div', 'gmsg-meta');
-      const nameBtn = escapeEl('button', 'gmsg-name-btn', m.display_name || 'Sinh viên');
-      nameBtn.type = 'button';
-      nameBtn.onclick = () => openProfileView(m.sender_id, {
-        id: m.sender_id,
-        display_name: m.display_name,
-        city: m.city,
-        school_name: m.school_name,
-        avatar_url: m.avatar_url
-      });
-      head.appendChild(nameBtn);
-      if (m.city) {
-        head.appendChild(escapeEl('span', m.city === 'Huế' ? 'city-tag city-tag-hue' : 'city-tag city-tag-dn', m.city === 'Huế' ? 'Huế' : 'ĐN'));
-      }
-      if (m.school_name) {
-        head.appendChild(escapeEl('span', 'gmsg-school', m.school_name));
+      if (isAnonMasked) {
+        head.appendChild(escapeEl('span', 'gmsg-name', 'Sinh viên ẩn danh'));
+        head.appendChild(escapeEl('span', 'city-tag anon-tag', 'Ẩn danh'));
+      } else {
+        const nameBtn = escapeEl('button', 'gmsg-name-btn', m.display_name || 'Sinh viên');
+        nameBtn.type = 'button';
+        nameBtn.onclick = () => openProfileView(m.sender_id, {
+          id: m.sender_id,
+          display_name: m.display_name,
+          city: m.city,
+          school_name: m.school_name,
+          avatar_url: m.avatar_url
+        });
+        head.appendChild(nameBtn);
+        if (m.city) {
+          head.appendChild(escapeEl('span', m.city === 'Huế' ? 'city-tag city-tag-hue' : 'city-tag city-tag-dn', m.city === 'Huế' ? 'Huế' : 'ĐN'));
+        }
+        if (m.school_name) {
+          head.appendChild(escapeEl('span', 'gmsg-school', m.school_name));
+        }
+        if (m.is_anonymous && state.isAdmin) {
+          head.appendChild(escapeEl('span', 'city-tag anon-tag', 'Ẩn danh (Admin thấy)'));
+        }
       }
       wrap.appendChild(head);
     }
 
-    const bubble = escapeEl('div', 'msg ' + (mine ? 'mine' : 'theirs'));
+    const bubble = escapeEl('div', 'msg ' + (mine ? 'mine' : 'theirs') + (m.is_anonymous ? ' msg-anon' : ''));
     bubble.id = `gm-${m.id}`;
     if (m.reply_to_id && m.reply_content) {
       const quote = escapeEl('button', 'msg-quote');
@@ -2472,6 +2497,9 @@ function renderGlobalMessages(msgs) {
     }
     renderMessageContent(bubble, m.content);
     const foot = escapeEl('div', 'msg-time');
+    if (mine && m.is_anonymous) {
+      foot.appendChild(document.createTextNode('🎭 Ẩn danh • '));
+    }
     foot.appendChild(document.createTextNode(formatTimeShort(m.created_at)));
     const repBtn = escapeEl('button', 'gmsg-action', '↩');
     repBtn.type = 'button';
@@ -2497,6 +2525,25 @@ function renderGlobalMessages(msgs) {
     box.appendChild(row);
   });
   box.scrollTop = box.scrollHeight;
+}
+
+function updateAnonUI() {
+  const btn = $('global-anon-btn');
+  const input = $('global-input');
+  if (btn) btn.classList.toggle('active', state.globalAnon);
+  if (input) input.placeholder = state.globalAnon ? '🎭 Nhắn ẩn danh cho mọi người...' : 'Nhắn gì đó cho mọi người...';
+}
+
+try { state.globalAnon = localStorage.getItem('hhmt_global_anon') === '1'; } catch {}
+updateAnonUI();
+
+if ($('global-anon-btn')) {
+  $('global-anon-btn').onclick = () => {
+    state.globalAnon = !state.globalAnon;
+    try { localStorage.setItem('hhmt_global_anon', state.globalAnon ? '1' : '0'); } catch {}
+    updateAnonUI();
+    toast(state.globalAnon ? 'Đã bật chat ẩn danh 🎭' : 'Đã tắt chat ẩn danh.', 'ok');
+  };
 }
 
 $('global-refresh').onclick = loadGlobalMessages;

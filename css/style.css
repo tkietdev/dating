@@ -1415,6 +1415,35 @@ input[type="checkbox"] { width: auto; accent-color: var(--pri); }
   50% { transform: scale(1.04); opacity: 0.92; }
 }
 
+/* Anonymous Global Chat */
+.anon-toggle {
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg-soft);
+  color: var(--mut);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+  transition: all 0.14s;
+}
+.anon-toggle.active {
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(99, 102, 241, 0.35);
+}
+.anon-tag {
+  background: rgba(99, 102, 241, 0.16);
+  color: #6366f1;
+}
+.msg.mine.msg-anon {
+  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+}
+
 /* Bottom Navigation */
 .bottom-nav {
   position: relative;
