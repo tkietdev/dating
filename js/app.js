@@ -29,6 +29,8 @@ const state = {
   matches: [],
   activeMatch: null,
   activeTab: 'discover',
+  replyChat: null,
+  replyGlobal: null,
   introTarget: null,
   reportTargetUserId: null,
   reportTargetEmail: '',
@@ -457,7 +459,7 @@ async function apiMarkRead(matchId) {
   await sb.rpc('mark_messages_read', { p_match_id: matchId });
 }
 
-async function apiSendMessage(matchId, content) {
+async function apiSendMessage(matchId, content, replyToId = null) {
   if (IS_DEMO_MODE) {
     const db = loadDemoDB();
     const msg = {
@@ -465,6 +467,7 @@ async function apiSendMessage(matchId, content) {
       match_id: matchId,
       sender_id: state.user.id,
       content,
+      reply_to_id: replyToId || null,
       read_at: null,
       created_at: new Date().toISOString()
     };
@@ -472,12 +475,21 @@ async function apiSendMessage(matchId, content) {
     saveDemoDB(db);
     return msg;
   }
+  const payload = { match_id: matchId, sender_id: state.user.id, content };
+  if (replyToId) payload.reply_to_id = replyToId;
   const { data, error } = await sb
     .from('messages')
-    .insert({ match_id: matchId, sender_id: state.user.id, content })
+    .insert(payload)
     .select()
     .single();
-  if (error) throw error;
+  if (error) {
+    if (replyToId) {
+      const retry = await sb.from('messages').insert({ match_id: matchId, sender_id: state.user.id, content }).select().single();
+      if (retry.error) throw retry.error;
+      return retry.data;
+    }
+    throw error;
+  }
   return data;
 }
 
@@ -1476,6 +1488,49 @@ async function openChatRoom(match) {
   }
 }
 
+function setChatReply(msg) {
+  state.replyChat = msg;
+  const bar = $('chat-reply-bar');
+  if (!bar) return;
+  if (!msg) {
+    bar.hidden = true;
+    return;
+  }
+  const who = msg.sender_id === state.user.id ? 'chính mình' : (state.activeMatch?.display_name || 'Sinh viên');
+  $('chat-reply-name').textContent = `Trả lời ${who}`;
+  $('chat-reply-text').textContent = msg.content;
+  bar.hidden = false;
+  $('chat-input')?.focus();
+}
+
+function setGlobalReply(msg) {
+  state.replyGlobal = msg;
+  const bar = $('global-reply-bar');
+  if (!bar) return;
+  if (!msg) {
+    bar.hidden = true;
+    return;
+  }
+  const who = msg.sender_id === state.user.id ? 'chính mình' : (msg.display_name || 'Sinh viên');
+  $('global-reply-name').textContent = `Trả lời ${who}`;
+  $('global-reply-text').textContent = msg.content;
+  bar.hidden = false;
+  $('global-input')?.focus();
+}
+
+function scrollToMsg(prefix, id) {
+  const el = document.getElementById(`${prefix}-${id}`);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.remove('msg-highlight');
+  void el.offsetWidth;
+  el.classList.add('msg-highlight');
+  setTimeout(() => el.classList.remove('msg-highlight'), 1400);
+}
+
+if ($('chat-reply-cancel')) $('chat-reply-cancel').onclick = () => setChatReply(null);
+if ($('global-reply-cancel')) $('global-reply-cancel').onclick = () => setGlobalReply(null);
+
 function renderMessages(msgs) {
   const box = $('chat-messages');
   box.replaceChildren();
@@ -1487,17 +1542,39 @@ function renderMessages(msgs) {
     box.appendChild(intro);
     return;
   }
+  const byId = new Map(msgs.map(m => [m.id, m]));
   msgs.forEach(msg => {
     const mine = msg.sender_id === state.user.id;
     const bubble = escapeEl('div', 'msg ' + (mine ? 'mine' : 'theirs'));
+    bubble.id = `dm-${msg.id}`;
+    if (msg.reply_to_id) {
+      const orig = byId.get(msg.reply_to_id);
+      if (orig) {
+        const quote = escapeEl('button', 'msg-quote');
+        quote.type = 'button';
+        const qName = orig.sender_id === state.user.id ? 'Bạn' : (state.activeMatch?.display_name || 'Sinh viên');
+        quote.appendChild(escapeEl('span', 'msg-quote-name', qName));
+        quote.appendChild(escapeEl('span', 'msg-quote-text', orig.content));
+        quote.onclick = () => scrollToMsg('dm', orig.id);
+        bubble.appendChild(quote);
+      }
+    }
     bubble.appendChild(escapeEl('div', '', msg.content));
-    bubble.appendChild(escapeEl('div', 'msg-time', formatTimeShort(msg.created_at)));
+    const foot = escapeEl('div', 'msg-time');
+    foot.appendChild(document.createTextNode(formatTimeShort(msg.created_at)));
+    const repBtn = escapeEl('button', 'gmsg-action', '↩');
+    repBtn.type = 'button';
+    repBtn.title = 'Trả lời tin nhắn này';
+    repBtn.onclick = () => setChatReply(msg);
+    foot.appendChild(repBtn);
+    bubble.appendChild(foot);
     box.appendChild(bubble);
   });
   box.scrollTop = box.scrollHeight;
 }
 
 $('chat-back').onclick = () => {
+  setChatReply(null);
   switchTab('matches');
   loadMatches();
 };
@@ -1508,10 +1585,12 @@ $('chat-form').onsubmit = async e => {
   const input = $('chat-input');
   const text = input.value.trim();
   if (!text) return;
+  const replyToId = state.replyChat?.id || null;
   input.value = '';
+  setChatReply(null);
   const matchId = state.activeMatch.match_id;
   try {
-    await apiSendMessage(matchId, text);
+    await apiSendMessage(matchId, text, replyToId);
     const msgs = await apiGetMessages(matchId);
     renderMessages(msgs);
     loadMatches();
@@ -1704,10 +1783,11 @@ async function apiGetGlobalMessages() {
   return data || [];
 }
 
-async function apiSendGlobalMessage(content) {
+async function apiSendGlobalMessage(content, replyToId = null) {
   if (IS_DEMO_MODE) {
     const db = loadDemoDB();
     if (!db.globalMessages) db.globalMessages = [];
+    const orig = replyToId ? db.globalMessages.find(m => m.id === replyToId) : null;
     const msg = {
       id: Date.now(),
       sender_id: state.user.id,
@@ -1716,17 +1796,26 @@ async function apiSendGlobalMessage(content) {
       display_name: state.profile.display_name || 'Sinh viên',
       avatar_url: state.profile.avatar_url || null,
       school_name: getSchoolName(state.profile.school_domain),
-      city: state.profile.city
+      city: state.profile.city,
+      reply_to_id: orig ? orig.id : null,
+      reply_sender_name: orig ? (orig.display_name || 'Sinh viên') : null,
+      reply_content: orig ? orig.content : null
     };
     db.globalMessages.push(msg);
     saveDemoDB(db);
     return msg;
   }
-  const { error } = await sb.from('global_messages').insert({
-    sender_id: state.user.id,
-    content
-  });
-  if (error) throw error;
+  const payload = { sender_id: state.user.id, content };
+  if (replyToId) payload.reply_to_id = replyToId;
+  const { error } = await sb.from('global_messages').insert(payload);
+  if (error) {
+    if (replyToId) {
+      const retry = await sb.from('global_messages').insert({ sender_id: state.user.id, content });
+      if (retry.error) throw retry.error;
+      return;
+    }
+    throw error;
+  }
 }
 
 async function apiDeleteGlobalMessage(id) {
@@ -1802,9 +1891,23 @@ function renderGlobalMessages(msgs) {
     }
 
     const bubble = escapeEl('div', 'msg ' + (mine ? 'mine' : 'theirs'));
+    bubble.id = `gm-${m.id}`;
+    if (m.reply_to_id && m.reply_content) {
+      const quote = escapeEl('button', 'msg-quote');
+      quote.type = 'button';
+      quote.appendChild(escapeEl('span', 'msg-quote-name', m.reply_sender_name || 'Sinh viên'));
+      quote.appendChild(escapeEl('span', 'msg-quote-text', m.reply_content));
+      quote.onclick = () => scrollToMsg('gm', m.reply_to_id);
+      bubble.appendChild(quote);
+    }
     bubble.appendChild(escapeEl('div', '', m.content));
     const foot = escapeEl('div', 'msg-time');
     foot.appendChild(document.createTextNode(formatTimeShort(m.created_at)));
+    const repBtn = escapeEl('button', 'gmsg-action', '↩');
+    repBtn.type = 'button';
+    repBtn.title = 'Trả lời tin nhắn này';
+    repBtn.onclick = () => setGlobalReply(m);
+    foot.appendChild(repBtn);
     if (mine || state.isAdmin) {
       const del = escapeEl('button', 'gmsg-del', '×');
       del.type = 'button';
@@ -1833,9 +1936,11 @@ $('global-form').onsubmit = async e => {
   const input = $('global-input');
   const text = input.value.trim();
   if (!text) return;
+  const replyToId = state.replyGlobal?.id || null;
   input.value = '';
+  setGlobalReply(null);
   try {
-    await apiSendGlobalMessage(text);
+    await apiSendGlobalMessage(text, replyToId);
     await loadGlobalMessages();
   } catch (err) {
     toast(err.message || 'Không gửi được tin nhắn.', 'bad');

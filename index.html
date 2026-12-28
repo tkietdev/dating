@@ -243,6 +243,13 @@
             style="width:34px;height:34px;font-size:15px">↻</button>
         </div>
         <div id="global-messages" class="chat-messages"></div>
+        <div id="global-reply-bar" class="reply-bar" hidden>
+          <div class="reply-bar-main">
+            <span id="global-reply-name" class="reply-bar-name"></span>
+            <span id="global-reply-text" class="reply-bar-text"></span>
+          </div>
+          <button type="button" id="global-reply-cancel" class="reply-bar-close" aria-label="Hủy trả lời">×</button>
+        </div>
         <form id="global-form" class="chat-composer">
           <input id="global-input" placeholder="Nhắn gì đó cho mọi người..." maxlength="500" autocomplete="off">
           <button type="submit" class="btn">Gửi</button>
@@ -283,6 +290,13 @@
             style="width:34px;height:34px">⋮</button>
         </div>
         <div id="chat-messages" class="chat-messages"></div>
+        <div id="chat-reply-bar" class="reply-bar" hidden>
+          <div class="reply-bar-main">
+            <span id="chat-reply-name" class="reply-bar-name"></span>
+            <span id="chat-reply-text" class="reply-bar-text"></span>
+          </div>
+          <button type="button" id="chat-reply-cancel" class="reply-bar-close" aria-label="Hủy trả lời">×</button>
+        </div>
         <form id="chat-form" class="chat-composer">
           <input id="chat-input" placeholder="Nhắn tin..." maxlength="2000" autocomplete="off">
           <button type="submit" class="btn">Gửi</button>
