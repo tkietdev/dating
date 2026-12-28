@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Datting DUT — Shared Config & Helpers
+   Giao lưu kết nối — Shared Config & Helpers
    Lấy URL và khóa publishable/anon tại:
    Supabase > Project Settings > API Keys
    TUYỆT ĐỐI không dán khóa service_role/secret vào đây!
@@ -132,7 +132,7 @@ function setTheme(mode) {
 // ==========================================================================
 const DEMO_KEY = 'hhmt_demo_v2';
 
-const DEFAULT_DEMO_SCHOOLS = [
+const SUPPORTED_SCHOOLS = [
   { domain: 'husc.edu.vn', name: 'ĐH Khoa học, ĐH Huế', city: 'Huế' },
   { domain: 'huflis.edu.vn', name: 'ĐH Ngoại ngữ, ĐH Huế', city: 'Huế' },
   { domain: 'hce.edu.vn', name: 'ĐH Kinh tế, ĐH Huế', city: 'Huế' },
@@ -162,7 +162,7 @@ const DEFAULT_DEMO_SCHOOLS = [
 const DEFAULT_DEMO_USERS = [
   {
     id: 'demo-1',
-    email: 'linh.nguyen@huflis.edu.vn',
+    email: 'linh.nguyen@gmail.com',
     school_domain: 'huflis.edu.vn',
     display_name: 'Thảo Linh',
     birth_year: 2005,
@@ -181,7 +181,7 @@ const DEFAULT_DEMO_USERS = [
   },
   {
     id: 'demo-2',
-    email: 'minh.tran@vku.udn.vn',
+    email: 'minh.tran@gmail.com',
     school_domain: 'vku.udn.vn',
     display_name: 'Quốc Minh',
     birth_year: 2004,
@@ -200,7 +200,7 @@ const DEFAULT_DEMO_USERS = [
   },
   {
     id: 'demo-3',
-    email: 'vy.le@sv.ufl.udn.vn',
+    email: 'vy.le@gmail.com',
     school_domain: 'sv.ufl.udn.vn',
     display_name: 'Khánh Vy',
     birth_year: 2006,
@@ -219,7 +219,7 @@ const DEFAULT_DEMO_USERS = [
   },
   {
     id: 'demo-4',
-    email: 'huy.pham@sv1.dut.udn.vn',
+    email: 'huy.pham@gmail.com',
     school_domain: 'sv1.dut.udn.vn',
     display_name: 'Gia Huy',
     birth_year: 2004,
@@ -238,7 +238,7 @@ const DEFAULT_DEMO_USERS = [
   },
   {
     id: 'demo-5',
-    email: 'an.hoang@husc.edu.vn',
+    email: 'an.hoang@gmail.com',
     school_domain: 'husc.edu.vn',
     display_name: 'Bình An',
     birth_year: 2005,
@@ -264,7 +264,7 @@ function loadDemoDB() {
   } catch {}
   const db = {
     currentUserId: null,
-    schools: structuredClone(DEFAULT_DEMO_SCHOOLS),
+    schools: structuredClone(SUPPORTED_SCHOOLS),
     profiles: structuredClone(DEFAULT_DEMO_USERS),
     swipes: [
       // Giả lập vài người đã thích sẵn để user thử cảm giác Match ngay
@@ -279,7 +279,7 @@ function loadDemoDB() {
         id: 1,
         reporter: 'demo-2',
         reported_user_id: 'demo-4',
-        reported_email: 'huy.pham@sv1.dut.udn.vn',
+        reported_email: 'huy.pham@gmail.com',
         category: 'anh_khong_phu_hop',
         reason: 'Báo cáo mẫu: ảnh đại diện chưa rõ mặt sinh viên.',
         status: 'pending',

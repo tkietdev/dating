@@ -7,11 +7,11 @@
   <meta name="theme-color" content="#e11d5c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Datting DUT">
+  <meta name="apple-mobile-web-app-title" content="Giao lưu kết nối">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
   <link rel="apple-touch-icon" href="icons/icon.svg">
-  <title>Datting DUT — Kết nối sinh viên Huế &amp; Đà Nẵng</title>
+  <title>Giao lưu kết nối — Sinh viên Huế &amp; Đà Nẵng</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 
@@ -25,7 +25,7 @@
     <header class="topbar" id="topbar">
       <div class="brand">
         <div class="brand-mark">♥</div>
-        <span>Datting DUT</span>
+        <span>Giao lưu kết nối</span>
       </div>
       <div style="display:flex;gap:6px;align-items:center">
         <a id="top-admin-link" href="admin.html" class="icon-btn" title="Trang quản trị" hidden>⚙</a>
@@ -38,7 +38,7 @@
       <div class="auth-hero">
         <span class="hero-badge">Huế &amp; Đà Nẵng</span>
         <h1>Tìm bạn cùng tần số</h1>
-        <p class="muted">Không gian kết nối dành riêng cho sinh viên có email trường hợp lệ.</p>
+        <p class="muted">Không gian kết nối dành riêng cho sinh viên có tài khoản Gmail hợp lệ.</p>
       </div>
 
       <div class="card">
@@ -52,14 +52,14 @@
           <button type="button" class="chip" data-school-city="Huế">Huế</button>
           <button type="button" class="chip" data-school-city="Đà Nẵng">Đà Nẵng</button>
         </div>
-        <input id="school-search" type="search" placeholder="Tìm tên trường hoặc đuôi email..."
+        <input id="school-search" type="search" placeholder="Tìm tên trường..."
           style="margin-bottom:8px;padding:9px 12px;font-size:13.5px">
         <div id="school-list" class="school-list" style="margin-bottom:16px"></div>
 
         <form id="form-auth" novalidate>
           <div class="field">
-            <label for="auth-email">Email trường</label>
-            <input id="auth-email" type="email" required placeholder="masv@husc.edu.vn" autocomplete="email">
+            <label for="auth-email">Email Gmail</label>
+            <input id="auth-email" type="email" required placeholder="ten@gmail.com" autocomplete="email">
           </div>
           <label class="check-row" style="margin-bottom:14px">
             <input type="checkbox" id="auth-age" required>
@@ -183,6 +183,13 @@
               <label for="pf-height">Chiều cao (cm)</label>
               <input id="pf-height" type="number" min="120" max="230" placeholder="VD: 168">
             </div>
+          </div>
+
+          <div class="field">
+            <label for="pf-school">Trường học *</label>
+            <select id="pf-school" required>
+              <option value="">Chọn trường</option>
+            </select>
           </div>
 
           <div class="field">
@@ -331,7 +338,7 @@
           </div>
           <button type="button" class="btn btn-soft" id="me-notif-btn">🔔 Bật thông báo tin nhắn</button>
           <button type="button" class="btn btn-ghost" id="me-sound-btn">🔊 Âm thanh thông báo: Bật</button>
-          <button type="button" class="btn btn-soft" id="me-feedback-btn">💡 Hộp góp ý cho Datting DUT</button>
+          <button type="button" class="btn btn-soft" id="me-feedback-btn">💡 Hộp góp ý cho Giao lưu kết nối</button>
           <button type="button" class="btn btn-ghost" id="me-report-btn">Gửi báo cáo vi phạm</button>
           <button type="button" class="btn btn-ghost" id="me-policy-btn">Quy định &amp; Quyền riêng tư</button>
           <a id="me-admin-btn" href="admin.html" class="btn btn-ghost" hidden>Mở trang Quản trị</a>
@@ -433,7 +440,7 @@
         <h3>💡 Hộp góp ý</h3>
         <button type="button" class="icon-btn" id="feedback-close" style="width:32px;height:32px">✕</button>
       </div>
-      <p class="small">Đề xuất tính năng mới, báo lỗi hoặc chia sẻ ý tưởng để Datting DUT ngày càng xịn hơn!</p>
+      <p class="small">Đề xuất tính năng mới, báo lỗi hoặc chia sẻ ý tưởng để Giao lưu kết nối ngày càng xịn hơn!</p>
       <form id="form-feedback">
         <div class="field">
           <label for="fb-category">Chủ đề</label>
@@ -472,7 +479,7 @@
       <form id="form-report">
         <div class="field" id="report-email-field">
           <label for="rep-email">Email hoặc tên người dùng</label>
-          <input id="rep-email" maxlength="200" placeholder="Ví dụ: email@truong.edu.vn">
+          <input id="rep-email" maxlength="200" placeholder="Ví dụ: ten@gmail.com">
         </div>
         <div class="field">
           <label for="rep-category">Loại vi phạm</label>
@@ -513,8 +520,8 @@
         <button type="button" class="icon-btn" id="policy-close" style="width:32px;height:32px">✕</button>
       </div>
       <p class="small"><strong>1. Độ tuổi &amp; đối tượng:</strong> Chỉ dành cho sinh viên từ đủ 18 tuổi trở lên thuộc
-        các trường đại học tại Huế và Đà Nẵng có email trường hợp lệ.</p>
-      <p class="small"><strong>2. Bảo mật email:</strong> Email trường chỉ dùng để xác thực tài khoản và không bao giờ
+        người dùng có tài khoản Gmail hợp lệ.</p>
+      <p class="small"><strong>2. Bảo mật email:</strong> Email Gmail chỉ dùng để xác thực tài khoản và không bao giờ
         hiển thị công khai trên thẻ khám phá hoặc cho người khác.</p>
       <p class="small"><strong>3. An toàn cộng đồng:</strong> Tôn trọng lẫn nhau. Nghiêm cấm quấy rối, giả mạo danh
         tính, nội dung phản cảm hoặc lừa đảo. Tài khoản vi phạm sẽ bị khóa.</p>

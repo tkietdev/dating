@@ -2,8 +2,8 @@
 -- THÊM CÁC TRƯỜNG ĐẠI HỌC TẠI HUẾ & ĐÀ NẴNG
 -- Chạy file này trong Supabase > SQL Editor (an toàn khi chạy nhiều lần).
 -- ============================================================================
-insert into public.schools (domain, name, city) values
-  -- HUẾ
+insert into public.schools (domain, name, city)
+values
   ('husc.edu.vn', 'ĐH Khoa học, ĐH Huế', 'Huế'),
   ('huflis.edu.vn', 'ĐH Ngoại ngữ, ĐH Huế', 'Huế'),
   ('hce.edu.vn', 'ĐH Kinh tế, ĐH Huế', 'Huế'),
@@ -14,8 +14,6 @@ insert into public.schools (domain, name, city) values
   ('hul.edu.vn', 'ĐH Luật, ĐH Huế', 'Huế'),
   ('hueart.edu.vn', 'ĐH Nghệ thuật, ĐH Huế', 'Huế'),
   ('phuxuan.edu.vn', 'ĐH Phú Xuân', 'Huế'),
-
-  -- ĐÀ NẴNG
   ('sv1.dut.udn.vn', 'ĐH Bách khoa, ĐH Đà Nẵng', 'Đà Nẵng'),
   ('dut.udn.vn', 'ĐH Bách khoa, ĐH Đà Nẵng (dut)', 'Đà Nẵng'),
   ('vku.udn.vn', 'ĐH CNTT&TT Việt - Hàn (VKU)', 'Đà Nẵng'),
@@ -31,5 +29,5 @@ insert into public.schools (domain, name, city) values
   ('fpt.edu.vn', 'ĐH FPT (Cơ sở Đà Nẵng)', 'Đà Nẵng'),
   ('greenwich.edu.vn', 'Greenwich Việt Nam (Đà Nẵng)', 'Đà Nẵng')
 on conflict (domain) do update
-  set name = excluded.name,
-      city = excluded.city;
+set name = excluded.name,
+    city = excluded.city;

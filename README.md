@@ -1,4 +1,4 @@
-# Datting DUT
+# Giao lưu kết nối
 
 Ứng dụng web hẹn hò dành cho sinh viên các trường đại học tại **Huế** và **Đà Nẵng**.
 

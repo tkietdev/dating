@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Datting DUT — Main Application Logic
+   Giao lưu kết nối — Main Application Logic
    Hỗ trợ cả 2 chế độ:
    - Live Supabase (khi đã điền SUPABASE_URL & SUPABASE_ANON_KEY trong config.js)
    - Demo cục bộ (tự động kích hoạt để test toàn bộ tính năng khi chưa có backend)
@@ -8,6 +8,7 @@
 const state = {
   schools: [],
   schoolFilter: 'all',
+  authCity: null,
   authEmail: '',
   demoOtp: null,
   resendTimer: null,
@@ -67,7 +68,9 @@ function renderAvatar(el, profile, size = 44) {
 }
 
 function getSchoolByDomain(domain) {
-  return state.schools.find(s => s.domain === domain) || null;
+  return state.schools.find(s => s.domain === domain)
+    || SUPPORTED_SCHOOLS.find(s => s.domain === domain)
+    || null;
 }
 
 function getSchoolName(domain) {
@@ -136,17 +139,15 @@ async function apiVerifyOtp(email, code) {
     let p = db.profiles.find(x => x.email === email);
     if (p && p.locked) throw new Error('Tài khoản này đã bị khóa.');
     if (!p) {
-      const domain = email.split('@')[1];
-      const school = db.schools.find(s => s.domain === domain);
       p = {
         id: 'me-' + Date.now(),
         email,
-        school_domain: school ? school.domain : null,
+        school_domain: null,
         display_name: '',
         birth_year: 2005,
         gender: 'nu',
         seeking: 'tat_ca',
-        city: school ? school.city : 'Đà Nẵng',
+        city: state.authCity || 'Đà Nẵng',
         major: '',
         year_of_study: 2,
         bio: '',
@@ -588,10 +589,10 @@ function renderSchools() {
   const box = $('school-list');
   box.replaceChildren();
   const q = ($('school-search')?.value || '').trim().toLowerCase();
-  const list = state.schools.filter(s => {
+  const list = SUPPORTED_SCHOOLS.filter(s => {
     if (state.schoolFilter !== 'all' && s.city !== state.schoolFilter) return false;
     if (q) {
-      const hay = `${s.name} ${s.domain} ${s.city}`.toLowerCase();
+      const hay = `${s.name} ${s.city}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -606,17 +607,20 @@ function renderSchools() {
   list.forEach(s => {
     const row = escapeEl('button', 'school-item');
     row.type = 'button';
+    if (state.authCity === s.city) row.classList.add('selected');
     const left = escapeEl('span', 'school-item-name');
     const tag = escapeEl('span', s.city === 'Huế' ? 'city-tag city-tag-hue' : 'city-tag city-tag-dn', s.city === 'Huế' ? 'Huế' : 'ĐN');
     left.append(tag, document.createTextNode(s.name));
     row.appendChild(left);
-    row.appendChild(escapeEl('span', 'domain', '@' + s.domain));
-    row.title = 'Bấm để điền gợi ý đuôi email';
+    row.appendChild(escapeEl('span', 'domain', '@gmail.com'));
+    row.title = 'Chọn trường và điền email Gmail';
     row.onclick = () => {
+      state.authCity = s.city;
+      renderSchools();
       const input = $('auth-email');
       const localPart = (input.value.split('@')[0] || '').trim();
-      input.placeholder = 'masv@' + s.domain;
-      input.value = localPart ? `${localPart}@${s.domain}` : '';
+      input.placeholder = 'ten@gmail.com';
+      input.value = localPart ? `${localPart}@gmail.com` : '';
       input.focus();
     };
     box.appendChild(row);
@@ -663,16 +667,15 @@ $('form-auth').onsubmit = async e => {
     $('auth-err').textContent = 'Vui lòng nhập địa chỉ email hợp lệ.';
     return;
   }
-  const school = getSchoolByDomain(match[1]);
-  if (!school && IS_DEMO_MODE) {
-    $('auth-err').textContent = 'Email không thuộc trường được hỗ trợ tại Huế hoặc Đà Nẵng.';
+  if (match[1] !== 'gmail.com') {
+    $('auth-err').textContent = 'Vui lòng sử dụng địa chỉ Gmail (@gmail.com).';
     return;
   }
   if (!$('auth-age').checked) {
     $('auth-err').textContent = 'Bạn cần xác nhận đủ 18 tuổi trở lên và đồng ý quy định.';
     return;
   }
-  const allowCreate = Boolean(school);
+  const allowCreate = true;
   const btn = $('btn-send-otp');
   btn.disabled = true;
   btn.textContent = 'Đang gửi...';
@@ -680,9 +683,7 @@ $('form-auth').onsubmit = async e => {
     const res = await apiSendOtp(email, allowCreate);
     state.authEmail = email;
     state.authAllowCreate = allowCreate;
-    $('otp-desc').textContent = school
-      ? `Mã xác thực đã được gửi tới ${email} (${school.name}).`
-      : `Mã xác thực đã được gửi tới ${email}.`;
+    $('otp-desc').textContent = `Mã xác thực đã được gửi tới ${email}.`;
     if (res.demoCode) {
       $('otp-demo-hint').textContent = `Mã xem thử (web thật sẽ gửi qua email): ${res.demoCode}`;
       $('otp-demo-hint').hidden = false;
@@ -694,9 +695,7 @@ $('form-auth').onsubmit = async e => {
     showScreen('screen-otp');
     startResendCountdown(60);
   } catch (err) {
-    $('auth-err').textContent = !school
-      ? 'Email không thuộc trường được hỗ trợ tại Huế hoặc Đà Nẵng.'
-      : (err.message || 'Không gửi được mã xác thực.');
+    $('auth-err').textContent = err.message || 'Không gửi được mã xác thực.';
   } finally {
     btn.disabled = false;
     btn.textContent = 'Gửi mã xác thực';
@@ -811,7 +810,8 @@ function openProfileForm(isEdit = false) {
   $('pf-year').value = p.year_of_study || 2;
   $('pf-gender').value = p.gender || 'nu';
   $('pf-seeking').value = p.seeking || 'tat_ca';
-  $('pf-city').value = p.city || getSchoolByDomain(p.school_domain)?.city || 'Đà Nẵng';
+  $('pf-city').value = p.city || state.authCity || getSchoolByDomain(p.school_domain)?.city || 'Đà Nẵng';
+  renderProfileSchoolOptions(p.school_domain || '');
   $('pf-major').value = p.major || '';
   if ($('pf-height')) $('pf-height').value = p.height_cm || '';
   $('pf-bio').value = p.bio || '';
@@ -825,6 +825,28 @@ function openProfileForm(isEdit = false) {
   renderAvatar($('pf-avatar-preview'), p, 74);
   $('pf-err').textContent = '';
   showScreen('screen-profile-form');
+}
+
+$('pf-city').onchange = () => renderProfileSchoolOptions();
+
+function renderProfileSchoolOptions(selectedDomain = '') {
+  const select = $('pf-school');
+  if (!select) return;
+  const city = $('pf-city').value;
+  const schools = SUPPORTED_SCHOOLS.filter(s => s.city === city);
+  const placeholder = escapeEl('option', '', 'Chọn trường');
+  placeholder.value = '';
+  select.replaceChildren(placeholder);
+  schools.forEach(school => {
+    const option = escapeEl('option', '', school.name);
+    option.value = school.domain;
+    select.appendChild(option);
+  });
+  if (schools.some(school => school.domain === selectedDomain)) {
+    select.value = selectedDomain;
+  } else {
+    select.value = '';
+  }
 }
 
 $('pf-cancel').onclick = () => {
@@ -935,6 +957,12 @@ $('form-profile').onsubmit = async e => {
     $('pf-err').textContent = 'Chiều cao hợp lệ từ 120 đến 230 cm.';
     return;
   }
+  const school_domain = $('pf-school').value;
+  const selectedSchool = getSchoolByDomain(school_domain);
+  if (!selectedSchool || selectedSchool.city !== $('pf-city').value) {
+    $('pf-err').textContent = 'Vui lòng chọn trường phù hợp với khu vực.';
+    return;
+  }
   const payload = {
     display_name,
     birth_year,
@@ -942,6 +970,7 @@ $('form-profile').onsubmit = async e => {
     gender: $('pf-gender').value,
     seeking: $('pf-seeking').value,
     city: $('pf-city').value,
+    school_domain,
     major: $('pf-major').value.trim() || null,
     height_cm,
     bio: $('pf-bio').value.trim() || null,
@@ -1444,7 +1473,7 @@ $('match-go-chat').onclick = () => {
 };
 
 // -------------------- Notifications (Sound, Toast, Title & Browser) --------------------
-const BASE_TITLE = 'Datting DUT — Kết nối sinh viên Huế & Đà Nẵng';
+const BASE_TITLE = 'Giao lưu kết nối — Sinh viên Huế & Đà Nẵng';
 let audioCtx = null;
 let soundEnabled = true;
 try { soundEnabled = localStorage.getItem('hhmt_sound') !== 'off'; } catch {}
@@ -2255,7 +2284,7 @@ if ($('form-feedback')) {
         is_anonymous: $('fb-anon').checked
       });
       $('fb-content').value = '';
-      toast('Cảm ơn bạn đã góp ý cho Datting DUT! 💡', 'ok');
+      toast('Cảm ơn bạn đã góp ý cho Giao lưu kết nối! 💡', 'ok');
       loadMyFeedback();
     } catch (err) {
       toast(err.message || 'Chưa gửi được góp ý (chạy supabase/upgrade-feedback.sql).', 'bad');

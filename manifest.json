@@ -1,7 +1,7 @@
 {
-  "name": "Datting DUT — Kết nối sinh viên Huế & Đà Nẵng",
-  "short_name": "Datting DUT",
-  "description": "Ứng dụng hẹn hò và kết nối sinh viên các trường đại học tại Huế & Đà Nẵng.",
+  "name": "Giao lưu kết nối — Sinh viên Huế & Đà Nẵng",
+  "short_name": "Giao lưu kết nối",
+  "description": "Nền tảng giao lưu và kết nối sinh viên tại Huế và Đà Nẵng.",
   "start_url": "/index.html",
   "display": "standalone",
   "orientation": "portrait",

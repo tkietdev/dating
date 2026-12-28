@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Datting HUSC</title>
   <meta name="claude:search"
-    content="Bản thử giao diện web hẹn hò cho sinh viên Huế và Đà Nẵng. Nhập email trường, nhận mã mô phỏng và xác thực. Giao diện hồng kiểu ứng dụng di động.">
+    content="Bản thử giao diện web hẹn hò cho sinh viên Huế và Đà Nẵng. Nhập Gmail, nhận mã mô phỏng và xác thực. Giao diện hồng kiểu ứng dụng di động.">
   <style>
     :root {
       --bg: #fdf3f5;
@@ -151,10 +151,10 @@
     <small>Bản thử: chưa gửi email thật, không lưu dữ liệu</small>
     <form id="f1" novalidate>
       <h2>Xác thực email sinh viên</h2>
-      <p>Đăng nhập bằng email trường tại Huế hoặc Đà Nẵng:</p>
+      <p>Đăng nhập bằng tài khoản Gmail:</p>
       <ul id="list"></ul>
-      <label for="email">Email trường</label>
-      <input id="email" type="email" placeholder="masinhvien@husc.edu.vn" autocomplete="email">
+      <label for="email">Email Gmail</label>
+      <input id="email" type="email" placeholder="ten@gmail.com" autocomplete="email">
       <label style="font-weight:400"><input type="checkbox" id="age">Tôi đủ 18 tuổi trở lên</label>
       <button>Gửi mã xác thực</button>
     </form>
@@ -176,7 +176,7 @@
       <p id="stats"></p>
       <h3>Trường và đuôi email</h3>
       <div id="aschools"></div>
-      <label for="nd">Thêm đuôi email</label><input id="nd" placeholder="vd: sv.truong.edu.vn">
+      <label for="nd">Thêm trường</label><input id="nd" placeholder="Tên hiển thị">
       <label for="nn">Tên trường</label><input id="nn">
       <button type="button" id="add">Thêm trường</button>
       <h3>Người dùng</h3>
@@ -188,21 +188,15 @@
     <p><a id="nav" href="#admin">Trang quản trị</a></p>
   </main>
   <script>
-    // Thêm trường mới ở đây sau khi đã kiểm tra đúng đuôi email sinh viên
+    // Danh sách trường dùng để hiển thị trong giao diện demo
     const SCHOOLS = {
-      "husc.edu.vn": "ĐH Khoa học, ĐH Huế",
-      "sv1.dut.udn.vn": "ĐH Bách khoa Đà Nẵng",
-      "vku.udn.vn": "ĐH CNTT&TT Việt - Hàn",
-      "sv.ufl.udn.vn": "ĐH Ngoại ngữ Đà Nẵng",
-      "ued.udn.vn": "ĐH Sư phạm Đà Nẵng",
-      "sv.ute.udn.vn": "ĐH Sư phạm Kỹ thuật Đà Nẵng",
-      "huflis.edu.vn": "ĐH Ngoại ngữ, ĐH Huế"
+      "gmail.com": "ĐH Khoa học, ĐH Huế"
     };
     const $ = id => document.getElementById(id);
     const DB = {
       schools: { ...SCHOOLS },
-      users: [{ email: 'mau1@husc.edu.vn', locked: false }, { email: 'mau2@vku.udn.vn', locked: false }],
-      reports: [{ who: 'mau2@vku.udn.vn', why: 'Báo cáo mẫu: ảnh hồ sơ không phù hợp' }]
+      users: [{ email: 'mau1@gmail.com', locked: false }, { email: 'mau2@gmail.com', locked: false }],
+      reports: [{ who: 'mau2@gmail.com', why: 'Báo cáo mẫu: ảnh hồ sơ không phù hợp' }]
     };
     try { Object.assign(DB, JSON.parse(localStorage.getItem('hhmt')) || {}) } catch { }
     const save = () => { try { localStorage.setItem('hhmt', JSON.stringify(DB)) } catch { } };
@@ -226,7 +220,9 @@
       email = $('email').value.trim().toLowerCase();
       const m = email.match(/^[a-z0-9._-]+@([a-z0-9.-]+)$/);
       school = m && Object.hasOwn(DB.schools, m[1]) ? DB.schools[m[1]] : null;
-      if (!school) return say('Email không thuộc trường được hỗ trợ.');
+      if (m && m[1] !== 'gmail.com') return say('Vui lòng sử dụng địa chỉ Gmail (@gmail.com).');
+      school = m ? 'Sinh viên Miền Trung' : null;
+      if (!school) return say('Vui lòng nhập địa chỉ Gmail hợp lệ.');
       if (DB.users.some(u => u.email === email && u.locked)) return say('Tài khoản này đã bị khóa.');
       if (!$('age').checked) return say('Bạn cần xác nhận đủ 18 tuổi.');
       code = String(Math.floor(100000 + Math.random() * 900000)); expires = Date.now() + 300000; tries = 0;
@@ -242,7 +238,7 @@
     };
     $('add').onclick = () => {
       const d = $('nd').value.trim().toLowerCase().replace(/^@/, ''), n = $('nn').value.trim();
-      if (!/^([a-z0-9-]+\.)+(edu\.vn|udn\.vn)$/.test(d) || !n) return say('Nhập tên trường và đuôi .edu.vn hoặc udn.vn.');
+      if (!n) return say('Vui lòng nhập tên trường.');
       DB.schools[d] = n; save(); render(); $('nd').value = $('nn').value = ''; say('Đã thêm.')
     };
     function route() { const a = location.hash === '#admin'; say(''); show(a ? 'admin' : 'f1'); $('nav').href = a ? '#dang-ky' : '#admin'; $('nav').textContent = a ? 'Về trang đăng ký' : 'Trang quản trị' }

@@ -351,6 +351,10 @@ input[type="checkbox"] { width: auto; accent-color: var(--pri); }
   border-color: var(--pri);
   background: var(--pri-soft);
 }
+.school-item.selected {
+  border-color: var(--pri);
+  background: var(--pri-soft);
+}
 .school-item-name {
   display: flex;
   align-items: center;

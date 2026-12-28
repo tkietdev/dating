@@ -21,12 +21,17 @@ begin
   if not public.is_admin() then
     new.id := old.id;
     new.email := old.email;
-    new.school_domain := old.school_domain;
     new.locked := old.locked;
     new.approved := old.approved;
     new.created_at := old.created_at;
     if old.age_ok then
       new.age_ok := true;
+    end if;
+    if new.school_domain is not null and not exists (
+      select 1 from public.schools
+      where domain = new.school_domain and city = new.city
+    ) then
+      raise exception 'Trường học không hợp lệ.';
     end if;
   end if;
   return new;

@@ -1,4 +1,4 @@
-# Hướng dẫn cài đặt — Datting DUT
+# Hướng dẫn cài đặt — Giao lưu kết nối
 
 Ứng dụng web hẹn hò dành cho sinh viên các trường đại học tại **Huế** và **Đà Nẵng**.
 Hỗ trợ 2 chế độ:
@@ -14,12 +14,12 @@ Hỗ trợ 2 chế độ:
    - Toàn bộ RLS policies bảo mật và hàm RPC (`get_discover_profiles`, `swipe_user`, `get_my_matches`, `block_user`, `unmatch_user`, `delete_my_account`, `admin_stats`, ...)
    - Storage bucket `avatars` để người dùng tải ảnh đại diện
    - Bật Realtime cho `messages` và `matches`
-3. Vào **Authentication > Hooks**: bật **Before User Created**, loại **Postgres**, chọn hàm `public.check_school_email`.
-   *(Bỏ qua bước này thì email ngoài danh sách trường vẫn đăng ký được.)*
+   Nếu project đã chạy schema cũ và migration Gmail, chạy thêm `supabase/upgrade-profile-school.sql` để khôi phục danh sách trường và cho phép lưu trường trong hồ sơ.
+3. Vào **Authentication > Hooks**: bật **Before User Created**, loại **Postgres**, chọn hàm `public.check_school_email` để chỉ chấp nhận Gmail.
 4. Vào **Authentication > SMTP Settings**: cấu hình SMTP riêng (Brevo, Resend...). SMTP mặc định của Supabase chỉ gửi được cho thành viên trong team.
 5. Vào **Authentication > Email Templates**: ở cả mẫu **Confirm signup** và **Magic link**, thay nội dung link bằng mã OTP:
    ```html
-   <p>Mã xác thực Datting DUT của bạn: <strong>{{ .Token }}</strong></p>
+   <p>Mã xác thực Giao lưu kết nối của bạn: <strong>{{ .Token }}</strong></p>
    ```
 6. Vào **Project Settings > API Keys**, copy **Project URL** và **publishable/anon key** (tuyệt đối KHÔNG dùng `service_role`/`secret` key) rồi dán vào `js/config.js`:
    ```js
@@ -31,16 +31,16 @@ Hỗ trợ 2 chế độ:
    python -m http.server 8000
    ```
    Sau đó mở `http://localhost:8000`.
-8. Đăng nhập bằng email trường của bạn 1 lần, rồi chạy dòng SQL này trong Supabase SQL Editor (thay đúng email của bạn) để cấp quyền admin:
+8. Đăng nhập bằng Gmail của bạn 1 lần, rồi chạy dòng SQL này trong Supabase SQL Editor (thay đúng email của bạn) để cấp quyền admin:
    ```sql
    insert into public.admins (user_id)
-   select id from auth.users where email = 'masv@husc.edu.vn';
+   select id from auth.users where email = 'ten@gmail.com';
    ```
    Sau đó mở `http://localhost:8000/admin.html`.
 9. Đưa lên mạng: deploy trực tiếp thư mục gốc dự án lên **Vercel**, **Netlify** hoặc **Cloudflare Pages**.
 
 ## Tính năng đã hoàn thiện
-- **Xác thực sinh viên**: lọc trường theo Huế / Đà Nẵng, kiểm tra đuôi email trường, OTP 6 số có đếm ngược gửi lại, xác nhận đủ 18+.
+-- **Xác thực Gmail**: chỉ cho phép địa chỉ `@gmail.com`, OTP 6 số có đếm ngược gửi lại, xác nhận đủ 18+.
 - **Hồ sơ cá nhân**: tải ảnh đại diện, năm sinh, giới tính, đối tượng tìm kiếm, khu vực, ngành học, năm học, bio, tối đa 6 sở thích.
 - **Khám phá (Discover)**: thẻ vuốt/nút Thích (♥) & Bỏ qua (✕), phím tắt `←` / `→`, lọc thành phố, màn hình chúc mừng khi Match.
 - **Nhắn tin & Tương hợp**: danh sách tương hợp mới, tin nhắn gần nhất, badge chưa đọc, phòng chat Realtime, hủy tương hợp (Unmatch), chặn (Block), báo cáo (Report).

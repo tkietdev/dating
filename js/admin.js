@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Datting DUT — Admin Dashboard Logic
+   Giao lưu kết nối — Admin Dashboard Logic
    Hỗ trợ cả Live Supabase & Demo cục bộ.
    ========================================================================== */
 
@@ -186,7 +186,7 @@ function renderSchools() {
   list.forEach(s => {
     const r = escapeEl('div', 'row');
     const left = escapeEl('div', '');
-    left.appendChild(escapeEl('div', '', `${s.name} (@${s.domain})`));
+    left.appendChild(escapeEl('div', '', `${s.name} (${s.domain})`));
     left.appendChild(escapeEl('span', 'badge', s.city));
     r.appendChild(left);
 
@@ -466,7 +466,7 @@ $('form-school').onsubmit = async e => {
   const name = $('sc-name').value.trim();
   const city = $('sc-city').value;
   if (!/^([a-z0-9-]+\.)+(edu\.vn|udn\.vn)$/.test(domain) || name.length < 3) {
-    return toast('Nhập đúng đuôi .edu.vn / .udn.vn và tên trường.', 'bad');
+    return toast('Nhập mã trường hợp lệ (.edu.vn / .udn.vn) và tên trường.', 'bad');
   }
   try {
     await adminAddSchool(domain, name, city);

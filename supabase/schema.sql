@@ -12,7 +12,6 @@ create table if not exists public.schools (
 );
 
 insert into public.schools (domain, name, city) values
-  -- HUẾ
   ('husc.edu.vn', 'ĐH Khoa học, ĐH Huế', 'Huế'),
   ('huflis.edu.vn', 'ĐH Ngoại ngữ, ĐH Huế', 'Huế'),
   ('hce.edu.vn', 'ĐH Kinh tế, ĐH Huế', 'Huế'),
@@ -23,7 +22,6 @@ insert into public.schools (domain, name, city) values
   ('hul.edu.vn', 'ĐH Luật, ĐH Huế', 'Huế'),
   ('hueart.edu.vn', 'ĐH Nghệ thuật, ĐH Huế', 'Huế'),
   ('phuxuan.edu.vn', 'ĐH Phú Xuân', 'Huế'),
-  -- ĐÀ NẴNG
   ('sv1.dut.udn.vn', 'ĐH Bách khoa, ĐH Đà Nẵng', 'Đà Nẵng'),
   ('dut.udn.vn', 'ĐH Bách khoa, ĐH Đà Nẵng (dut)', 'Đà Nẵng'),
   ('vku.udn.vn', 'ĐH CNTT&TT Việt - Hàn (VKU)', 'Đà Nẵng'),
@@ -150,11 +148,15 @@ begin
   if not public.is_admin() then
     new.id := old.id;
     new.email := old.email;
-    new.school_domain := old.school_domain;
     new.locked := old.locked;
     new.created_at := old.created_at;
     if old.age_ok then
       new.age_ok := true;
+    end if;
+    if new.school_domain is not null and not exists (
+      select 1 from public.schools where domain = new.school_domain and city = new.city
+    ) then
+      raise exception 'Trường học không hợp lệ.';
     end if;
   end if;
   return new;
@@ -165,19 +167,16 @@ create trigger trg_protect_profile
   before update on public.profiles
   for each row execute function public.protect_profile_fields();
 
--- Auth Hook: Chặn đăng ký bằng email ngoài danh sách trường
+-- Auth Hook: Chỉ cho phép đăng ký bằng Gmail
 -- Bật tại: Authentication > Hooks > Before User Created > public.check_school_email
 create or replace function public.check_school_email(event jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 begin
-  if exists(
-    select 1 from public.schools
-    where domain = split_part(lower(event->'user'->>'email'), '@', 2)
-  ) then
+  if split_part(lower(event->'user'->>'email'), '@', 2) = 'gmail.com' then
     return '{}'::jsonb;
   end if;
   return jsonb_build_object(
-    'error', jsonb_build_object('http_code', 403, 'message', 'Email không thuộc trường được hỗ trợ.')
+    'error', jsonb_build_object('http_code', 403, 'message', 'Vui lòng sử dụng địa chỉ Gmail (@gmail.com).')
   );
 end $$;
 revoke execute on function public.check_school_email(jsonb) from public, anon, authenticated;
@@ -186,18 +185,13 @@ grant execute on function public.check_school_email(jsonb) to supabase_auth_admi
 -- Trigger tự động tạo hồ sơ khi đăng ký thành công
 create or replace function public.new_profile()
 returns trigger language plpgsql security definer set search_path = '' as $$
-declare
-  v_domain text;
-  v_city text;
 begin
-  v_domain := split_part(lower(new.email), '@', 2);
-  select city into v_city from public.schools where domain = v_domain;
   insert into public.profiles (id, email, school_domain, city)
   values (
     new.id,
     lower(new.email),
-    case when exists(select 1 from public.schools where domain = v_domain) then v_domain else null end,
-    v_city
+    null,
+    null
   );
   return new;
 end $$;
@@ -564,5 +558,5 @@ end $$;
 -- SAU KHI bạn đã đăng nhập web 1 lần, chạy riêng dòng này (thay email của bạn)
 -- để cấp quyền admin:
 -- insert into public.admins (user_id)
--- select id from auth.users where email = 'masv@husc.edu.vn';
+-- select id from auth.users where email = 'ten@gmail.com';
 -- ============================================================================
