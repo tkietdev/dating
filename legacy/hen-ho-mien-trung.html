@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Datting HUSC</title>
+  <meta name="claude:search"
+    content="Bản thử giao diện web hẹn hò cho sinh viên Huế và Đà Nẵng. Nhập email trường, nhận mã mô phỏng và xác thực. Giao diện hồng kiểu ứng dụng di động.">
+  <style>
+    :root {
+      --bg: #fdf3f5;
+      --fg: #2a1218;
+      --mut: #665058;
+      --card: #fff;
+      --line: #efcdd6;
+      --pri: #d23369
+    }
+
+    @media(prefers-color-scheme:dark) {
+      :root {
+        --bg: #1c1014;
+        --fg: #fbe9ee;
+        --mut: #c4a9b1;
+        --card: #291a1f;
+        --line: #4d323b;
+        --pri: #d9437a
+      }
+    }
+
+    * {
+      box-sizing: border-box
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font: 16px/1.6 system-ui, sans-serif
+    }
+
+    main {
+      max-width: 430px;
+      margin: auto;
+      padding: 28px 22px
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 30px
+    }
+
+    h2 {
+      font-size: 21px;
+      margin: 12px 0
+    }
+
+    p {
+      color: var(--mut)
+    }
+
+    label {
+      display: block;
+      font-weight: 700;
+      margin: 16px 0 8px
+    }
+
+    input {
+      width: 100%;
+      padding: 16px;
+      border-radius: 16px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--fg);
+      font-size: 16px
+    }
+
+    input[type=checkbox] {
+      width: auto;
+      margin-right: 8px
+    }
+
+    a {
+      color: var(--pri)
+    }
+
+    .row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: center;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 8px 12px;
+      margin: 6px 0;
+      font-size: 14px;
+      overflow-wrap: anywhere
+    }
+
+    .row button {
+      width: auto;
+      margin: 0;
+      padding: 6px 12px;
+      font-size: 13px;
+      border-radius: 10px;
+      flex: none
+    }
+
+    button {
+      width: 100%;
+      margin-top: 18px;
+      padding: 17px;
+      border: 0;
+      border-radius: 16px;
+      background: var(--pri);
+      color: #fff;
+      font-weight: 700;
+      font-size: 17px;
+      cursor: pointer
+    }
+
+    .link {
+      background: none;
+      color: var(--pri);
+      padding: 8px;
+      margin-top: 8px
+    }
+
+    #msg {
+      min-height: 1.6em;
+      font-weight: 600;
+      color: var(--pri)
+    }
+
+    small {
+      color: var(--mut)
+    }
+
+    ul {
+      padding-left: 18px;
+      color: var(--mut);
+      font-size: 14px
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <h1>Hẹn Hò Miền Trung</h1>
+    <small>Bản thử: chưa gửi email thật, không lưu dữ liệu</small>
+    <form id="f1" novalidate>
+      <h2>Xác thực email sinh viên</h2>
+      <p>Đăng nhập bằng email trường tại Huế hoặc Đà Nẵng:</p>
+      <ul id="list"></ul>
+      <label for="email">Email trường</label>
+      <input id="email" type="email" placeholder="masinhvien@husc.edu.vn" autocomplete="email">
+      <label style="font-weight:400"><input type="checkbox" id="age">Tôi đủ 18 tuổi trở lên</label>
+      <button>Gửi mã xác thực</button>
+    </form>
+    <form id="f2" hidden novalidate>
+      <h2>Nhập mã xác thực</h2>
+      <p id="demo"></p>
+      <label for="otp">Mã 6 số</label>
+      <input id="otp" inputmode="numeric" maxlength="6">
+      <button>Xác nhận</button>
+      <button type="button" class="link" id="back">Đổi email</button>
+    </form>
+    <section id="done" hidden>
+      <h2>Xác thực thành công 🎉</h2>
+      <p id="who"></p>
+    </section>
+    <section id="admin" hidden>
+      <h2>Quản trị (bản thử)</h2>
+      <small>Chưa có đăng nhập admin. Dữ liệu chỉ lưu trên trình duyệt này.</small>
+      <p id="stats"></p>
+      <h3>Trường và đuôi email</h3>
+      <div id="aschools"></div>
+      <label for="nd">Thêm đuôi email</label><input id="nd" placeholder="vd: sv.truong.edu.vn">
+      <label for="nn">Tên trường</label><input id="nn">
+      <button type="button" id="add">Thêm trường</button>
+      <h3>Người dùng</h3>
+      <div id="ausers"></div>
+      <h3>Báo cáo vi phạm</h3>
+      <div id="areports"></div>
+    </section>
+    <p id="msg" role="status"></p>
+    <p><a id="nav" href="#admin">Trang quản trị</a></p>
+  </main>
+  <script>
+    // Thêm trường mới ở đây sau khi đã kiểm tra đúng đuôi email sinh viên
+    const SCHOOLS = {
+      "husc.edu.vn": "ĐH Khoa học, ĐH Huế",
+      "sv1.dut.udn.vn": "ĐH Bách khoa Đà Nẵng",
+      "vku.udn.vn": "ĐH CNTT&TT Việt - Hàn",
+      "sv.ufl.udn.vn": "ĐH Ngoại ngữ Đà Nẵng",
+      "ued.udn.vn": "ĐH Sư phạm Đà Nẵng",
+      "sv.ute.udn.vn": "ĐH Sư phạm Kỹ thuật Đà Nẵng",
+      "huflis.edu.vn": "ĐH Ngoại ngữ, ĐH Huế"
+    };
+    const $ = id => document.getElementById(id);
+    const DB = {
+      schools: { ...SCHOOLS },
+      users: [{ email: 'mau1@husc.edu.vn', locked: false }, { email: 'mau2@vku.udn.vn', locked: false }],
+      reports: [{ who: 'mau2@vku.udn.vn', why: 'Báo cáo mẫu: ảnh hồ sơ không phù hợp' }]
+    };
+    try { Object.assign(DB, JSON.parse(localStorage.getItem('hhmt')) || {}) } catch { }
+    const save = () => { try { localStorage.setItem('hhmt', JSON.stringify(DB)) } catch { } };
+    function row(box, text, label, act) { const r = document.createElement('div'); r.className = 'row'; const t = document.createElement('span'); t.textContent = text; const x = document.createElement('button'); x.type = 'button'; x.textContent = label; x.onclick = () => { act(); save(); render() }; r.append(t, x); $(box).append(r) }
+    function render() {
+      for (const id of ['list', 'aschools', 'ausers', 'areports']) $(id).replaceChildren();
+      for (const [d, n] of Object.entries(DB.schools)) {
+        const li = document.createElement('li'); li.textContent = n + ' (@' + d + ')'; $('list').append(li);
+        row('aschools', n + ' (@' + d + ')', 'Xóa', () => delete DB.schools[d])
+      }
+      for (const u of DB.users) row('ausers', u.email + (u.locked ? ' (đã khóa)' : ''), u.locked ? 'Mở khóa' : 'Khóa', () => u.locked = !u.locked);
+      DB.reports.forEach((p, i) => row('areports', p.who + ': ' + p.why, 'Đã xử lý', () => DB.reports.splice(i, 1)));
+      if (!DB.reports.length) $('areports').textContent = 'Không còn báo cáo.';
+      $('stats').textContent = `${DB.users.length} người dùng, ${DB.users.filter(u => u.locked).length} bị khóa, ${DB.reports.length} báo cáo chờ, ${Object.keys(DB.schools).length} trường`;
+    }
+    let code, school, email, expires, tries;
+    const say = t => $('msg').textContent = t;
+    function show(id) { for (const x of ['f1', 'f2', 'done', 'admin']) $(x).hidden = x !== id }
+    $('f1').onsubmit = e => {
+      e.preventDefault();
+      email = $('email').value.trim().toLowerCase();
+      const m = email.match(/^[a-z0-9._-]+@([a-z0-9.-]+)$/);
+      school = m && Object.hasOwn(DB.schools, m[1]) ? DB.schools[m[1]] : null;
+      if (!school) return say('Email không thuộc trường được hỗ trợ.');
+      if (DB.users.some(u => u.email === email && u.locked)) return say('Tài khoản này đã bị khóa.');
+      if (!$('age').checked) return say('Bạn cần xác nhận đủ 18 tuổi.');
+      code = String(Math.floor(100000 + Math.random() * 900000)); expires = Date.now() + 300000; tries = 0;
+      $('demo').textContent = 'Mã mô phỏng (web thật sẽ gửi qua email): ' + code;
+      say(''); $('otp').value = ''; show('f2')
+    };
+    $('f2').onsubmit = e => {
+      e.preventDefault();
+      if (Date.now() > expires || tries >= 5) return say('Mã đã hết hiệu lực. Hãy bấm "Đổi email" để lấy mã mới.');
+      if ($('otp').value.trim() !== code) { tries++; return say('Mã chưa đúng.') }
+      if (!DB.users.some(u => u.email === email)) { DB.users.push({ email, locked: false }); save(); render() }
+      say(''); $('who').textContent = 'Bạn là sinh viên ' + school + '. Bước tiếp theo: tạo hồ sơ.'; show('done')
+    };
+    $('add').onclick = () => {
+      const d = $('nd').value.trim().toLowerCase().replace(/^@/, ''), n = $('nn').value.trim();
+      if (!/^([a-z0-9-]+\.)+(edu\.vn|udn\.vn)$/.test(d) || !n) return say('Nhập tên trường và đuôi .edu.vn hoặc udn.vn.');
+      DB.schools[d] = n; save(); render(); $('nd').value = $('nn').value = ''; say('Đã thêm.')
+    };
+    function route() { const a = location.hash === '#admin'; say(''); show(a ? 'admin' : 'f1'); $('nav').href = a ? '#dang-ky' : '#admin'; $('nav').textContent = a ? 'Về trang đăng ký' : 'Trang quản trị' }
+    addEventListener('hashchange', route); render(); route();
+    $('back').onclick = () => { say(''); show('f1') };
+  </script>
+</body>
+
+</html>

@@ -1,0 +1,52 @@
+# Hướng dẫn cài đặt — Datting DUT
+
+Ứng dụng web hẹn hò dành cho sinh viên các trường đại học tại **Huế** và **Đà Nẵng**.
+Hỗ trợ 2 chế độ:
+- **Chế độ xem thử cục bộ (mặc định khi chưa cấu hình Supabase)**: mở thẳng `index.html` hoặc `admin.html` để trải nghiệm đầy đủ đăng nhập OTP giả lập, tạo hồ sơ, quẹt khám phá, match, nhắn tin, báo cáo và trang quản trị.
+- **Chế độ chạy thật với Supabase**: làm theo các bước dưới đây.
+
+## Các bước triển khai thật với Supabase
+
+1. Tạo project mới tại [supabase.com](https://supabase.com).
+2. Vào **SQL Editor**, dán toàn bộ nội dung file `supabase/schema.sql` và nhấn **Run**.
+   File này sẽ tạo:
+   - Các bảng: `schools`, `admins`, `profiles`, `swipes`, `matches`, `messages`, `blocks`, `reports`
+   - Toàn bộ RLS policies bảo mật và hàm RPC (`get_discover_profiles`, `swipe_user`, `get_my_matches`, `block_user`, `unmatch_user`, `delete_my_account`, `admin_stats`, ...)
+   - Storage bucket `avatars` để người dùng tải ảnh đại diện
+   - Bật Realtime cho `messages` và `matches`
+3. Vào **Authentication > Hooks**: bật **Before User Created**, loại **Postgres**, chọn hàm `public.check_school_email`.
+   *(Bỏ qua bước này thì email ngoài danh sách trường vẫn đăng ký được.)*
+4. Vào **Authentication > SMTP Settings**: cấu hình SMTP riêng (Brevo, Resend...). SMTP mặc định của Supabase chỉ gửi được cho thành viên trong team.
+5. Vào **Authentication > Email Templates**: ở cả mẫu **Confirm signup** và **Magic link**, thay nội dung link bằng mã OTP:
+   ```html
+   <p>Mã xác thực Datting DUT của bạn: <strong>{{ .Token }}</strong></p>
+   ```
+6. Vào **Project Settings > API Keys**, copy **Project URL** và **publishable/anon key** (tuyệt đối KHÔNG dùng `service_role`/`secret` key) rồi dán vào `js/config.js`:
+   ```js
+   const SUPABASE_URL = 'https://xxxxx.supabase.co';
+   const SUPABASE_ANON_KEY = 'eyJ...';
+   ```
+7. Chạy thử cục bộ ngay tại thư mục gốc `n:\dating`:
+   ```bash
+   python -m http.server 8000
+   ```
+   Sau đó mở `http://localhost:8000`.
+8. Đăng nhập bằng email trường của bạn 1 lần, rồi chạy dòng SQL này trong Supabase SQL Editor (thay đúng email của bạn) để cấp quyền admin:
+   ```sql
+   insert into public.admins (user_id)
+   select id from auth.users where email = 'masv@husc.edu.vn';
+   ```
+   Sau đó mở `http://localhost:8000/admin.html`.
+9. Đưa lên mạng: deploy trực tiếp thư mục gốc dự án lên **Vercel**, **Netlify** hoặc **Cloudflare Pages**.
+
+## Tính năng đã hoàn thiện
+- **Xác thực sinh viên**: lọc trường theo Huế / Đà Nẵng, kiểm tra đuôi email trường, OTP 6 số có đếm ngược gửi lại, xác nhận đủ 18+.
+- **Hồ sơ cá nhân**: tải ảnh đại diện, năm sinh, giới tính, đối tượng tìm kiếm, khu vực, ngành học, năm học, bio, tối đa 6 sở thích.
+- **Khám phá (Discover)**: thẻ vuốt/nút Thích (♥) & Bỏ qua (✕), phím tắt `←` / `→`, lọc thành phố, màn hình chúc mừng khi Match.
+- **Nhắn tin & Tương hợp**: danh sách tương hợp mới, tin nhắn gần nhất, badge chưa đọc, phòng chat Realtime, hủy tương hợp (Unmatch), chặn (Block), báo cáo (Report).
+- **Quyền riêng tư & An toàn**: ẩn email người khác trong RPC khám phá/chat, tự xóa tài khoản vĩnh viễn, giao diện Sáng / Tối / Tự động.
+- **Trang Quản trị (`admin.html`)**: thẻ thống kê tổng quan, quản lý trường (Huế/Đà Nẵng), tìm kiếm & khóa/mở khóa người dùng, lọc & xử lý báo cáo vi phạm.
+
+## Lưu ý trước khi mở public
+- Nên bật thêm **CAPTCHA** (Cloudflare Turnstile / hCaptcha) trong **Authentication > Bot and Abuse Protection** của Supabase để chống spam gửi mã OTP.
+- Xóa trường chỉ chặn đăng ký mới, tài khoản đã có vẫn đăng nhập được — muốn chặn hãy khóa tài khoản trong trang Quản trị.

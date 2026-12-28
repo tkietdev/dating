@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quản trị — Datting HUSC</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="demo-banner" class="demo-banner" hidden>
+  Chế độ xem thử cục bộ (dữ liệu lưu trong trình duyệt, chưa kết nối Supabase)
+</div>
+
+<main class="admin-shell">
+  <header class="admin-header">
+    <div class="brand">
+      <div class="brand-mark">⚙</div>
+      <div>
+        <div>Quản trị Datting DUT</div>
+        <div class="small">Quản lý trường, người dùng &amp; báo cáo vi phạm</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button type="button" id="admin-refresh" class="btn btn-soft btn-sm">Làm mới</button>
+      <a href="index.html" class="btn btn-ghost btn-sm">← Về ứng dụng</a>
+    </div>
+  </header>
+
+  <p id="admin-msg" class="card" style="color:var(--bad);font-weight:600" hidden></p>
+
+  <section id="admin-panel" hidden style="display:flex;flex-direction:column;gap:16px">
+    <!-- Stats -->
+    <div class="stats-grid" id="stats-grid"></div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button type="button" class="tab-btn active" data-tab="schools">Trường học</button>
+      <button type="button" class="tab-btn" data-tab="users">Người dùng</button>
+      <button type="button" class="tab-btn" data-tab="reports">Báo cáo vi phạm</button>
+    </div>
+
+    <!-- Tab: Schools -->
+    <section id="pane-schools" class="card" style="display:flex;flex-direction:column;gap:14px">
+      <h3>Thêm trường mới</h3>
+      <form id="form-school" class="toolbar">
+        <input id="sc-domain" required placeholder="Đuôi email, vd: sv.truong.edu.vn">
+        <input id="sc-name" required placeholder="Tên trường đầy đủ">
+        <select id="sc-city">
+          <option value="Đà Nẵng">Đà Nẵng</option>
+          <option value="Huế">Huế</option>
+        </select>
+        <button type="submit" class="btn btn-sm">Thêm trường</button>
+      </form>
+      <div class="toolbar">
+        <select id="sc-filter-city">
+          <option value="all">Tất cả thành phố</option>
+          <option value="Huế">Huế</option>
+          <option value="Đà Nẵng">Đà Nẵng</option>
+        </select>
+      </div>
+      <div id="list-schools" class="list-stack"></div>
+    </section>
+
+    <!-- Tab: Users -->
+    <section id="pane-users" class="card" hidden style="display:flex;flex-direction:column;gap:14px">
+      <div class="toolbar">
+        <input id="u-search" placeholder="Tìm theo tên hoặc email...">
+        <select id="u-filter">
+          <option value="all">Tất cả trạng thái</option>
+          <option value="active">Đang hoạt động</option>
+          <option value="locked">Đã bị khóa</option>
+        </select>
+      </div>
+      <div id="list-users" class="list-stack"></div>
+    </section>
+
+    <!-- Tab: Reports -->
+    <section id="pane-reports" class="card" hidden style="display:flex;flex-direction:column;gap:14px">
+      <div class="toolbar">
+        <select id="r-filter">
+          <option value="pending">Chờ xử lý</option>
+          <option value="resolved">Đã xử lý</option>
+          <option value="dismissed">Đã bỏ qua</option>
+          <option value="all">Tất cả</option>
+        </select>
+      </div>
+      <div id="list-reports" class="list-stack"></div>
+    </section>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>

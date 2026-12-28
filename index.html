@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Datting DUT — Kết nối sinh viên Huế &amp; Đà Nẵng</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body class="mobile-frame">
+  <div class="app-shell">
+    <div id="demo-banner" class="demo-banner" hidden>
+      Chế độ xem thử cục bộ (chưa cấu hình Supabase trong config.js)
+    </div>
+
+    <!-- Topbar -->
+    <header class="topbar" id="topbar">
+      <div class="brand">
+        <div class="brand-mark">♥</div>
+        <span>Datting DUT</span>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center">
+        <a id="top-admin-link" href="admin.html" class="icon-btn" title="Trang quản trị" hidden>⚙</a>
+        <button type="button" id="top-theme-btn" class="icon-btn" title="Đổi giao diện sáng/tối">◐</button>
+      </div>
+    </header>
+
+    <!-- SCREEN 1: AUTH -->
+    <main id="screen-auth" class="screen">
+      <div class="auth-hero">
+        <span class="hero-badge">Huế &amp; Đà Nẵng</span>
+        <h1>Tìm bạn cùng tần số</h1>
+        <p class="muted">Không gian kết nối dành riêng cho sinh viên có email trường hợp lệ.</p>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px">
+          <h3>Trường được hỗ trợ</h3>
+          <span id="school-count" class="badge">0 trường</span>
+        </div>
+
+        <div class="filter-bar" style="margin-bottom:8px">
+          <button type="button" class="chip active" data-school-city="all">Tất cả</button>
+          <button type="button" class="chip" data-school-city="Huế">Huế</button>
+          <button type="button" class="chip" data-school-city="Đà Nẵng">Đà Nẵng</button>
+        </div>
+        <input id="school-search" type="search" placeholder="Tìm tên trường hoặc đuôi email..."
+          style="margin-bottom:8px;padding:9px 12px;font-size:13.5px">
+        <div id="school-list" class="school-list" style="margin-bottom:16px"></div>
+
+        <form id="form-auth" novalidate>
+          <div class="field">
+            <label for="auth-email">Email trường</label>
+            <input id="auth-email" type="email" required placeholder="masv@husc.edu.vn" autocomplete="email">
+          </div>
+          <label class="check-row" style="margin-bottom:14px">
+            <input type="checkbox" id="auth-age" required>
+            <span>Tôi đủ <strong>18 tuổi trở lên</strong> và đồng ý với <a href="#" id="open-policy-auth">Quy định &amp;
+                Quyền riêng tư</a>.</span>
+          </label>
+          <button type="submit" class="btn" id="btn-send-otp">Gửi mã xác thực</button>
+        </form>
+        <p id="auth-err" class="small" style="color:var(--bad);margin-top:10px;font-weight:600"></p>
+      </div>
+      <p class="small" style="text-align:center">
+        Email của bạn chỉ dùng để xác thực sinh viên và <strong>không hiển thị công khai</strong> cho người khác.
+      </p>
+    </main>
+
+    <!-- SCREEN 2: OTP -->
+    <main id="screen-otp" class="screen" hidden>
+      <div class="card">
+        <h2 style="margin-bottom:6px">Nhập mã xác thực</h2>
+        <p class="muted" id="otp-desc" style="margin-bottom:14px"></p>
+        <p id="otp-demo-hint" class="badge badge-warn"
+          style="margin-bottom:12px;white-space:normal;padding:8px 12px;border-radius:12px" hidden></p>
+
+        <form id="form-otp" novalidate>
+          <div class="field">
+            <label for="otp-code">Mã xác thực (6–8 số)</label>
+            <input id="otp-code" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="00000000"
+              style="text-align:center;font-size:22px;letter-spacing:5px;font-weight:700">
+          </div>
+          <button type="submit" class="btn" id="btn-verify-otp">Xác nhận</button>
+        </form>
+
+        <div class="grid-2" style="margin-top:10px">
+          <button type="button" class="btn btn-soft btn-sm" id="btn-resend-otp" style="width:100%" disabled>Gửi lại
+            (60s)</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-back-auth" style="width:100%">Đổi email</button>
+        </div>
+        <p id="otp-err" class="small" style="color:var(--bad);margin-top:10px;font-weight:600"></p>
+      </div>
+    </main>
+
+    <!-- SCREEN 3: ONBOARDING / EDIT PROFILE -->
+    <main id="screen-profile-form" class="screen" hidden>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <div>
+            <h2 id="pf-title">Hoàn thiện hồ sơ</h2>
+            <p class="small">Giúp mọi người hiểu thêm về bạn</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="pf-cancel" hidden>Hủy</button>
+        </div>
+
+        <form id="form-profile" novalidate>
+          <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px">
+            <div id="pf-avatar-preview" class="avatar" style="width:74px;height:74px;font-size:24px">SV</div>
+            <div style="flex:1">
+              <label for="pf-avatar-file" class="btn btn-soft btn-sm" style="cursor:pointer;display:inline-flex">Tải ảnh
+                đại diện</label>
+              <input type="file" id="pf-avatar-file" accept="image/*" hidden>
+              <p class="small" style="margin-top:5px">Nên dùng ảnh rõ mặt, dưới 3MB (JPG/PNG/WebP).</p>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="pf-name">Tên hiển thị *</label>
+            <input id="pf-name" required minlength="2" maxlength="60" placeholder="Ví dụ: Minh Anh">
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="pf-birth">Năm sinh *</label>
+              <input id="pf-birth" type="number" required placeholder="2005">
+            </div>
+            <div class="field">
+              <label for="pf-year">Sinh viên năm</label>
+              <select id="pf-year">
+                <option value="1">Năm 1</option>
+                <option value="2">Năm 2</option>
+                <option value="3">Năm 3</option>
+                <option value="4">Năm 4</option>
+                <option value="5">Năm 5</option>
+                <option value="6">Năm 6 / Sau ĐH</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="pf-gender">Giới tính *</label>
+              <select id="pf-gender" required>
+                <option value="nu">Nữ</option>
+                <option value="nam">Nam</option>
+                <option value="khac">Khác</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="pf-seeking">Muốn kết nối với</label>
+              <select id="pf-seeking">
+                <option value="tat_ca">Tất cả</option>
+                <option value="nam">Nam</option>
+                <option value="nu">Nữ</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="pf-city">Khu vực *</label>
+              <select id="pf-city" required>
+                <option value="Huế">Huế</option>
+                <option value="Đà Nẵng">Đà Nẵng</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="pf-major">Ngành học</label>
+              <input id="pf-major" maxlength="80" placeholder="VD: CNTT, Ngôn ngữ Anh">
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="pf-bio">Giới thiệu ngắn (<span id="pf-bio-count">0</span>/400)</label>
+            <textarea id="pf-bio" maxlength="400"
+              placeholder="Sở thích, quán cà phê yêu thích, hoặc điều bạn muốn tìm..."></textarea>
+          </div>
+
+          <div class="field">
+            <label>Sở thích (chọn tối đa 6)</label>
+            <div id="pf-interests" class="chips"></div>
+          </div>
+
+          <button type="submit" class="btn" id="btn-save-profile">Lưu hồ sơ</button>
+        </form>
+        <p id="pf-err" class="small" style="color:var(--bad);margin-top:10px;font-weight:600"></p>
+      </div>
+    </main>
+
+    <!-- SCREEN 4: MAIN APP -->
+    <div id="main-app" style="display:flex;flex-direction:column;flex:1;min-height:0" hidden>
+      <!-- Tab: Discover -->
+      <section id="tab-discover" class="screen has-nav">
+        <div class="filter-bar">
+          <button type="button" class="chip active" data-disc-city="tat_ca">Tất cả</button>
+          <button type="button" class="chip" data-disc-city="Huế">Huế</button>
+          <button type="button" class="chip" data-disc-city="Đà Nẵng">Đà Nẵng</button>
+          <button type="button" class="icon-btn" id="btn-refresh-discover" title="Làm mới danh sách"
+            style="margin-left:auto;width:34px;height:34px;font-size:15px">↻</button>
+        </div>
+
+        <div id="discover-stage" class="swipe-stage"></div>
+      </section>
+
+      <!-- Tab: Matches & Chat List -->
+      <section id="tab-matches" class="screen has-nav" hidden>
+        <div>
+          <h3 style="margin-bottom:8px">Tương hợp mới</h3>
+          <div id="match-strip" class="match-strip"></div>
+        </div>
+        <div>
+          <h3 style="margin-bottom:8px">Tin nhắn</h3>
+          <div id="chat-list" class="chat-list"></div>
+        </div>
+      </section>
+
+      <!-- Chat Room View -->
+      <section id="chat-room" class="chat-room" hidden>
+        <div class="chat-header">
+          <button type="button" class="icon-btn" id="chat-back" style="width:34px;height:34px">←</button>
+          <div id="chat-partner-avatar" class="avatar" style="width:38px;height:38px;font-size:14px">SV</div>
+          <div style="flex:1;min-width:0">
+            <div id="chat-partner-name"
+              style="font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
+            <div id="chat-partner-sub" class="small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+            </div>
+          </div>
+          <button type="button" class="icon-btn" id="chat-menu-btn" title="Tùy chọn"
+            style="width:34px;height:34px">⋮</button>
+        </div>
+        <div id="chat-messages" class="chat-messages"></div>
+        <form id="chat-form" class="chat-composer">
+          <input id="chat-input" placeholder="Nhắn tin..." maxlength="2000" autocomplete="off">
+          <button type="submit" class="btn">Gửi</button>
+        </form>
+      </section>
+
+      <!-- Tab: Me / Profile -->
+      <section id="tab-me" class="screen has-nav" hidden>
+        <div id="me-card" class="card" style="display:flex;flex-direction:column;gap:12px"></div>
+
+        <div class="card list-stack" style="padding:14px">
+          <button type="button" class="btn btn-soft" id="me-edit-btn">Chỉnh sửa hồ sơ</button>
+          <div class="row" style="padding:8px 12px">
+            <span style="font-weight:600">Giao diện</span>
+            <select id="theme-select" style="width:auto;padding:6px 10px;font-size:13px">
+              <option value="auto">Tự động</option>
+              <option value="light">Sáng</option>
+              <option value="dark">Tối</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-ghost" id="me-report-btn">Gửi báo cáo vi phạm</button>
+          <button type="button" class="btn btn-ghost" id="me-policy-btn">Quy định &amp; Quyền riêng tư</button>
+          <a id="me-admin-btn" href="admin.html" class="btn btn-ghost" hidden>Mở trang Quản trị</a>
+          <button type="button" class="btn btn-ghost" id="me-logout-btn">Đăng xuất</button>
+          <button type="button" class="btn btn-danger" id="me-delete-btn">Xóa tài khoản vĩnh viễn</button>
+        </div>
+      </section>
+
+      <!-- Bottom Navigation -->
+      <nav class="bottom-nav" id="bottom-nav">
+        <button type="button" class="nav-item active" data-tab="discover">
+          <span class="nav-icon">🔥</span>
+          <span>Khám phá</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="matches">
+          <span class="nav-icon">💬</span>
+          <span>Nhắn tin</span>
+          <span id="nav-unread-badge" class="nav-badge" hidden>0</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="me">
+          <span class="nav-icon">👤</span>
+          <span>Hồ sơ</span>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- MODAL: MATCH CELEBRATION -->
+  <div id="modal-match" class="modal-backdrop" hidden>
+    <div class="modal match-modal">
+      <div style="font-size:36px">🎉</div>
+      <h2>Tương hợp thành công!</h2>
+      <p class="muted" id="match-modal-text"></p>
+      <div class="match-avatars" id="match-modal-avatars"></div>
+      <button type="button" class="btn" id="match-go-chat">Nhắn tin ngay</button>
+      <button type="button" class="btn btn-ghost" id="match-keep-swiping">Tiếp tục khám phá</button>
+    </div>
+  </div>
+
+  <!-- MODAL: REPORT -->
+  <div id="modal-report" class="modal-backdrop" hidden>
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3>Báo cáo vi phạm</h3>
+        <button type="button" class="icon-btn" id="report-close" style="width:32px;height:32px">✕</button>
+      </div>
+      <form id="form-report">
+        <div class="field" id="report-email-field">
+          <label for="rep-email">Email hoặc tên người dùng</label>
+          <input id="rep-email" maxlength="200" placeholder="Ví dụ: email@truong.edu.vn">
+        </div>
+        <div class="field">
+          <label for="rep-category">Loại vi phạm</label>
+          <select id="rep-category">
+            <option value="anh_khong_phu_hop">Ảnh không phù hợp</option>
+            <option value="quay_roi">Quấy rối / thiếu tôn trọng</option>
+            <option value="gia_mao">Giả mạo sinh viên</option>
+            <option value="lua_dao">Lừa đảo / quảng cáo</option>
+            <option value="khac">Lý do khác</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="rep-reason">Mô tả chi tiết *</label>
+          <textarea id="rep-reason" required minlength="3" maxlength="1000"
+            placeholder="Mô tả vấn đề bạn gặp phải..."></textarea>
+        </div>
+        <button type="submit" class="btn">Gửi báo cáo</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CHAT OPTIONS -->
+  <div id="modal-chat-menu" class="modal-backdrop" hidden>
+    <div class="modal">
+      <h3 id="cm-title">Tùy chọn cuộc trò chuyện</h3>
+      <button type="button" class="btn btn-ghost" id="cm-report">Báo cáo người này</button>
+      <button type="button" class="btn btn-danger" id="cm-unmatch">Hủy tương hợp (Unmatch)</button>
+      <button type="button" class="btn btn-danger" id="cm-block">Chặn người dùng này</button>
+      <button type="button" class="btn btn-soft" id="cm-close">Đóng</button>
+    </div>
+  </div>
+
+  <!-- MODAL: PRIVACY POLICY -->
+  <div id="modal-policy" class="modal-backdrop" hidden>
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3>Quy định &amp; Quyền riêng tư</h3>
+        <button type="button" class="icon-btn" id="policy-close" style="width:32px;height:32px">✕</button>
+      </div>
+      <p class="small"><strong>1. Độ tuổi &amp; đối tượng:</strong> Chỉ dành cho sinh viên từ đủ 18 tuổi trở lên thuộc
+        các trường đại học tại Huế và Đà Nẵng có email trường hợp lệ.</p>
+      <p class="small"><strong>2. Bảo mật email:</strong> Email trường chỉ dùng để xác thực tài khoản và không bao giờ
+        hiển thị công khai trên thẻ khám phá hoặc cho người khác.</p>
+      <p class="small"><strong>3. An toàn cộng đồng:</strong> Tôn trọng lẫn nhau. Nghiêm cấm quấy rối, giả mạo danh
+        tính, nội dung phản cảm hoặc lừa đảo. Tài khoản vi phạm sẽ bị khóa.</p>
+      <p class="small"><strong>4. Quyền dữ liệu:</strong> Bạn có thể chỉnh sửa hồ sơ hoặc xóa vĩnh viễn tài khoản bất cứ
+        lúc nào trong mục Hồ sơ.</p>
+      <button type="button" class="btn" id="policy-ok">Đã hiểu</button>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+
+</html>
