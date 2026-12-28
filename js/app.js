@@ -19,9 +19,11 @@ const state = {
   avatarDataUrl: null,
   discoverCity: 'tat_ca',
   discoverQueue: [],
+  incomingLikes: [],
   matches: [],
   activeMatch: null,
   activeTab: 'discover',
+  introTarget: null,
   reportTargetUserId: null,
   reportTargetEmail: '',
   lastMatchedObj: null,
@@ -209,22 +211,32 @@ async function apiGetDiscover(city) {
   return data || [];
 }
 
-async function apiSwipe(targetId, liked) {
+async function apiSwipe(targetId, liked, intro = null) {
+  const cleanIntro = liked && intro ? intro.trim().slice(0, 300) : null;
   if (IS_DEMO_MODE) {
     const db = loadDemoDB();
     const meId = state.user.id;
     db.swipes = db.swipes.filter(s => !(s.swiper_id === meId && s.target_id === targetId));
-    db.swipes.push({ swiper_id: meId, target_id: targetId, liked });
+    db.swipes.push({ swiper_id: meId, target_id: targetId, liked, intro_message: cleanIntro, created_at: new Date().toISOString() });
     let matched = false;
     let match_id = null;
     if (liked) {
-      const theyLiked = db.swipes.some(s => s.swiper_id === targetId && s.target_id === meId && s.liked);
-      if (theyLiked) {
+      const otherSwipe = db.swipes.find(s => s.swiper_id === targetId && s.target_id === meId && s.liked);
+      if (otherSwipe) {
         const [a, b] = [meId, targetId].sort();
         let m = db.matches.find(x => x.user_a === a && x.user_b === b);
+        const isNew = !m;
         if (!m) {
           m = { id: db.nextMatchId++, user_a: a, user_b: b, created_at: new Date().toISOString() };
           db.matches.push(m);
+        }
+        if (isNew) {
+          if (otherSwipe.intro_message) {
+            db.messages.push({ id: db.nextMsgId++, match_id: m.id, sender_id: targetId, content: otherSwipe.intro_message, read_at: null, created_at: new Date().toISOString() });
+          }
+          if (cleanIntro) {
+            db.messages.push({ id: db.nextMsgId++, match_id: m.id, sender_id: meId, content: cleanIntro, read_at: null, created_at: new Date().toISOString() });
+          }
         }
         matched = true;
         match_id = m.id;
@@ -233,7 +245,75 @@ async function apiSwipe(targetId, liked) {
     saveDemoDB(db);
     return { matched, match_id };
   }
-  const { data, error } = await sb.rpc('swipe_user', { p_target: targetId, p_liked: liked });
+  const { data, error } = await sb.rpc('swipe_user', {
+    p_target: targetId,
+    p_liked: liked,
+    p_intro: cleanIntro
+  });
+  if (error) throw error;
+  return data;
+}
+
+async function apiGetIncomingLikes() {
+  if (IS_DEMO_MODE) {
+    const db = loadDemoDB();
+    const meId = state.user.id;
+    const mySwiped = new Set(db.swipes.filter(s => s.swiper_id === meId).map(s => s.target_id));
+    const matchedIds = new Set(
+      db.matches
+        .filter(m => m.user_a === meId || m.user_b === meId)
+        .map(m => (m.user_a === meId ? m.user_b : m.user_a))
+    );
+    return db.swipes
+      .filter(s => s.target_id === meId && s.liked && !mySwiped.has(s.swiper_id) && !matchedIds.has(s.swiper_id))
+      .map(s => {
+        const p = db.profiles.find(x => x.id === s.swiper_id);
+        if (!p || p.locked) return null;
+        return {
+          swiper_id: p.id,
+          display_name: p.display_name,
+          birth_year: p.birth_year,
+          gender: p.gender,
+          city: p.city,
+          school_name: getSchoolName(p.school_domain),
+          major: p.major,
+          year_of_study: p.year_of_study,
+          avatar_url: p.avatar_url,
+          intro_message: s.intro_message || null,
+          liked_at: s.created_at || new Date().toISOString()
+        };
+      })
+      .filter(Boolean);
+  }
+  const { data, error } = await sb.rpc('get_incoming_likes');
+  if (error) {
+    console.warn('get_incoming_likes unavailable (run supabase/upgrade-chat.sql):', error.message);
+    return [];
+  }
+  return data || [];
+}
+
+async function apiStartDirectChat(targetId) {
+  if (IS_DEMO_MODE) {
+    const db = loadDemoDB();
+    const meId = state.user.id;
+    if (!db.swipes.some(s => s.swiper_id === meId && s.target_id === targetId)) {
+      db.swipes.push({ swiper_id: meId, target_id: targetId, liked: true, created_at: new Date().toISOString() });
+    }
+    const [a, b] = [meId, targetId].sort();
+    let m = db.matches.find(x => x.user_a === a && x.user_b === b);
+    if (!m) {
+      m = { id: db.nextMatchId++, user_a: a, user_b: b, created_at: new Date().toISOString() };
+      db.matches.push(m);
+      const otherSwipe = db.swipes.find(s => s.swiper_id === targetId && s.target_id === meId && s.liked && s.intro_message);
+      if (otherSwipe) {
+        db.messages.push({ id: db.nextMsgId++, match_id: m.id, sender_id: targetId, content: otherSwipe.intro_message, read_at: null, created_at: new Date().toISOString() });
+      }
+    }
+    saveDemoDB(db);
+    return { match_id: m.id };
+  }
+  const { data, error } = await sb.rpc('start_direct_chat', { p_target: targetId });
   if (error) throw error;
   return data;
 }
@@ -690,7 +770,7 @@ function switchTab(tab) {
   state.activeMatch = null;
   $('topbar').hidden = false;
   $('bottom-nav').hidden = false;
-  ['discover', 'matches', 'me'].forEach(t => {
+  ['discover', 'global', 'matches', 'me'].forEach(t => {
     $('tab-' + t).hidden = t !== tab;
   });
   $('chat-room').hidden = true;
@@ -699,6 +779,7 @@ function switchTab(tab) {
   });
   if (tab === 'me') renderMeCard();
   if (tab === 'matches') renderMatches();
+  if (tab === 'global') loadGlobalMessages();
 }
 
 document.querySelectorAll('.nav-item').forEach(btn => {
@@ -802,23 +883,24 @@ function renderDiscover() {
   passBtn.title = 'Bỏ qua (Phím ←)';
   passBtn.onclick = () => handleSwipe(false);
 
-  const infoBtn = escapeEl('button', 'action-circle action-info', 'ℹ');
-  infoBtn.title = 'Xem thêm thông tin';
-  infoBtn.onclick = () => {
-    state.showCardDetails = !state.showCardDetails;
-    renderDiscover();
-  };
+  const introBtn = escapeEl('button', 'action-circle action-intro', '💌');
+  introBtn.title = 'Thích kèm lời chào';
+  introBtn.onclick = () => openIntroLikeModal(cardData);
 
   const likeBtn = escapeEl('button', 'action-circle action-like', '♥');
   likeBtn.title = 'Thích (Phím →)';
   likeBtn.onclick = () => handleSwipe(true);
 
-  actions.append(passBtn, infoBtn, likeBtn);
+  const chatBtn = escapeEl('button', 'action-circle action-chat', '💬');
+  chatBtn.title = 'Nhắn tin thẳng';
+  chatBtn.onclick = () => handleDirectChat(cardData);
+
+  actions.append(passBtn, introBtn, likeBtn, chatBtn);
   stage.appendChild(actions);
 }
 
 let swiping = false;
-async function handleSwipe(liked) {
+async function handleSwipe(liked, intro = null) {
   if (swiping || !state.discoverQueue.length) return;
   swiping = true;
   const target = state.discoverQueue[0];
@@ -826,7 +908,7 @@ async function handleSwipe(liked) {
   if (cardEl) cardEl.classList.add(liked ? 'swipe-right' : 'swipe-left');
 
   try {
-    const res = await apiSwipe(target.id, liked);
+    const res = await apiSwipe(target.id, liked, intro);
     setTimeout(async () => {
       state.discoverQueue.shift();
       state.showCardDetails = false;
@@ -836,6 +918,8 @@ async function handleSwipe(liked) {
         const found = state.matches.find(m => m.match_id === res.match_id);
         state.lastMatchedObj = found || { match_id: res.match_id, ...target };
         showMatchModal(target);
+      } else if (liked && intro) {
+        toast(`Đã gửi Thích & lời chào tới ${target.display_name}!`, 'ok');
       }
       swiping = false;
     }, 220);
@@ -846,9 +930,55 @@ async function handleSwipe(liked) {
   }
 }
 
+function openIntroLikeModal(target) {
+  state.introTarget = target;
+  $('intro-like-title').textContent = `Gửi lời chào tới ${target.display_name || 'bạn này'} 💌`;
+  $('intro-like-text').value = '';
+  $('intro-like-count').textContent = '0';
+  $('modal-intro-like').hidden = false;
+  $('intro-like-text').focus();
+}
+
+$('intro-like-close').onclick = () => { $('modal-intro-like').hidden = true; };
+$('intro-like-text').oninput = e => { $('intro-like-count').textContent = e.target.value.length; };
+$('form-intro-like').onsubmit = async e => {
+  e.preventDefault();
+  const text = $('intro-like-text').value.trim();
+  if (!text) return toast('Nhập lời chào mở đầu nhé!', 'bad');
+  $('modal-intro-like').hidden = true;
+  await handleSwipe(true, text);
+};
+
+async function handleDirectChat(target) {
+  if (swiping) return;
+  swiping = true;
+  try {
+    const res = await apiStartDirectChat(target.id);
+    state.discoverQueue = state.discoverQueue.filter(p => p.id !== target.id);
+    renderDiscover();
+    await loadMatches();
+    const matchObj = state.matches.find(m => m.match_id === res.match_id) || {
+      match_id: res.match_id,
+      partner_id: target.id,
+      display_name: target.display_name,
+      birth_year: target.birth_year,
+      city: target.city,
+      school_name: target.school_name,
+      major: target.major,
+      avatar_url: target.avatar_url
+    };
+    switchTab('matches');
+    openChatRoom(matchObj);
+  } catch (err) {
+    toast(err.message || 'Không mở được cuộc trò chuyện.', 'bad');
+  } finally {
+    swiping = false;
+  }
+}
+
 document.addEventListener('keydown', e => {
   if (state.activeTab !== 'discover' || $('main-app').hidden || state.activeMatch) return;
-  if (!$('modal-match').hidden || !$('modal-report').hidden || !$('modal-policy').hidden) return;
+  if (!$('modal-match').hidden || !$('modal-intro-like').hidden || !$('modal-report').hidden || !$('modal-policy').hidden) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
   if (e.key === 'ArrowLeft') handleSwipe(false);
   if (e.key === 'ArrowRight') handleSwipe(true);
@@ -878,8 +1008,10 @@ $('match-go-chat').onclick = () => {
 // -------------------- Matches & Chat --------------------
 async function loadMatches() {
   try {
-    state.matches = await apiGetMatches();
-    const unreadTotal = state.matches.reduce((sum, m) => sum + Number(m.unread_count || 0), 0);
+    const [matches, incoming] = await Promise.all([apiGetMatches(), apiGetIncomingLikes()]);
+    state.matches = matches;
+    state.incomingLikes = incoming;
+    const unreadTotal = state.matches.reduce((sum, m) => sum + Number(m.unread_count || 0), 0) + incoming.length;
     const badge = $('nav-unread-badge');
     badge.textContent = unreadTotal > 9 ? '9+' : String(unreadTotal);
     badge.hidden = unreadTotal === 0;
@@ -889,7 +1021,68 @@ async function loadMatches() {
   }
 }
 
+function renderIncomingLikes() {
+  const wrap = $('incoming-likes-wrap');
+  const box = $('incoming-likes-list');
+  if (!wrap || !box) return;
+  box.replaceChildren();
+  if (!state.incomingLikes.length) {
+    wrap.hidden = true;
+    return;
+  }
+  wrap.hidden = false;
+  $('incoming-likes-count').textContent = String(state.incomingLikes.length);
+
+  state.incomingLikes.forEach(item => {
+    const card = escapeEl('div', 'incoming-card');
+    const top = escapeEl('div', '');
+    top.style.cssText = 'display:flex;align-items:center;gap:10px';
+    const av = escapeEl('div', 'avatar');
+    renderAvatar(av, item, 46);
+    top.appendChild(av);
+
+    const info = escapeEl('div', '');
+    info.style.flex = '1';
+    info.style.minWidth = '0';
+    info.appendChild(escapeEl('div', 'chat-row-name', `${item.display_name || 'Sinh viên'}, ${calcAge(item.birth_year)}`));
+    info.appendChild(escapeEl('div', 'small', [item.school_name, item.city].filter(Boolean).join(' • ')));
+    top.appendChild(info);
+    card.appendChild(top);
+
+    if (item.intro_message) {
+      card.appendChild(escapeEl('div', 'incoming-intro', `“${item.intro_message}”`));
+    }
+
+    const btns = escapeEl('div', 'grid-2');
+    const passBtn = escapeEl('button', 'btn btn-ghost btn-sm', 'Bỏ qua');
+    passBtn.type = 'button';
+    passBtn.onclick = async () => {
+      try {
+        await apiSwipe(item.swiper_id, false);
+        await loadMatches();
+      } catch (err) { toast(err.message, 'bad'); }
+    };
+    const acceptBtn = escapeEl('button', 'btn btn-sm', item.intro_message ? 'Đồng ý & chat' : 'Thích lại ♥');
+    acceptBtn.type = 'button';
+    acceptBtn.onclick = async () => {
+      try {
+        const res = await apiSwipe(item.swiper_id, true);
+        await loadMatches();
+        await loadDiscover();
+        if (res && res.matched) {
+          const found = state.matches.find(m => m.match_id === res.match_id);
+          if (found) openChatRoom(found);
+        }
+      } catch (err) { toast(err.message, 'bad'); }
+    };
+    btns.append(passBtn, acceptBtn);
+    card.appendChild(btns);
+    box.appendChild(card);
+  });
+}
+
 function renderMatches() {
+  renderIncomingLikes();
   const strip = $('match-strip');
   const list = $('chat-list');
   strip.replaceChildren();
@@ -1153,6 +1346,178 @@ $('open-policy-auth').onclick = e => { e.preventDefault(); $('modal-policy').hid
 $('policy-close').onclick = () => { $('modal-policy').hidden = true; };
 $('policy-ok').onclick = () => { $('modal-policy').hidden = true; };
 
+// -------------------- Global Chat (Sảnh chung) --------------------
+async function apiGetGlobalMessages() {
+  if (IS_DEMO_MODE) {
+    const db = loadDemoDB();
+    if (!db.globalMessages) {
+      db.globalMessages = [
+        {
+          id: 1,
+          sender_id: 'demo-1',
+          content: 'Chào cả nhà! Có ai ở Huế cuối tuần đi cà phê sông Hương không? ☕',
+          created_at: new Date(Date.now() - 3600000 * 2).toISOString(),
+          display_name: 'Thảo Linh',
+          school_name: 'ĐH Ngoại ngữ, ĐH Huế',
+          city: 'Huế'
+        },
+        {
+          id: 2,
+          sender_id: 'demo-2',
+          content: 'Xin chào từ VKU Đà Nẵng nha! Chúc mọi người kết nối vui vẻ 🎉',
+          created_at: new Date(Date.now() - 3600000).toISOString(),
+          display_name: 'Quốc Minh',
+          school_name: 'ĐH CNTT&TT Việt - Hàn (VKU)',
+          city: 'Đà Nẵng'
+        }
+      ];
+      saveDemoDB(db);
+    }
+    return db.globalMessages;
+  }
+  const { data, error } = await sb.rpc('get_global_messages', { p_limit: 80 });
+  if (error) throw error;
+  return data || [];
+}
+
+async function apiSendGlobalMessage(content) {
+  if (IS_DEMO_MODE) {
+    const db = loadDemoDB();
+    if (!db.globalMessages) db.globalMessages = [];
+    const msg = {
+      id: Date.now(),
+      sender_id: state.user.id,
+      content,
+      created_at: new Date().toISOString(),
+      display_name: state.profile.display_name || 'Sinh viên',
+      avatar_url: state.profile.avatar_url || null,
+      school_name: getSchoolName(state.profile.school_domain),
+      city: state.profile.city
+    };
+    db.globalMessages.push(msg);
+    saveDemoDB(db);
+    return msg;
+  }
+  const { error } = await sb.from('global_messages').insert({
+    sender_id: state.user.id,
+    content
+  });
+  if (error) throw error;
+}
+
+async function apiDeleteGlobalMessage(id) {
+  if (IS_DEMO_MODE) {
+    const db = loadDemoDB();
+    db.globalMessages = (db.globalMessages || []).filter(m => m.id !== id);
+    saveDemoDB(db);
+    return;
+  }
+  const { error } = await sb.from('global_messages').delete().eq('id', id);
+  if (error) throw error;
+}
+
+async function loadGlobalMessages() {
+  const box = $('global-messages');
+  try {
+    const msgs = await apiGetGlobalMessages();
+    renderGlobalMessages(msgs);
+  } catch (err) {
+    box.replaceChildren();
+    const empty = escapeEl('div', 'empty-state');
+    empty.style.margin = 'auto';
+    empty.appendChild(escapeEl('div', 'empty-icon', '🌐'));
+    empty.appendChild(escapeEl('p', 'muted', 'Sảnh chung chưa được kích hoạt. Chạy file supabase/upgrade-global-chat.sql trên Supabase nhé!'));
+    box.appendChild(empty);
+  }
+}
+
+function renderGlobalMessages(msgs) {
+  const box = $('global-messages');
+  box.replaceChildren();
+  if (!msgs.length) {
+    const empty = escapeEl('div', 'empty-state');
+    empty.style.margin = 'auto';
+    empty.appendChild(escapeEl('div', 'empty-icon', '🌐'));
+    empty.appendChild(escapeEl('p', 'muted', 'Chưa có tin nhắn nào. Hãy là người đầu tiên chào cả sảnh nhé!'));
+    box.appendChild(empty);
+    return;
+  }
+  msgs.forEach(m => {
+    const mine = m.sender_id === state.user.id;
+    const row = escapeEl('div', 'gmsg-row' + (mine ? ' mine' : ''));
+
+    if (!mine) {
+      const av = escapeEl('div', 'avatar gmsg-avatar');
+      renderAvatar(av, m, 34);
+      av.title = 'Nhắn tin riêng với ' + (m.display_name || 'bạn này');
+      av.onclick = () => {
+        if (confirm(`Nhắn tin riêng với ${m.display_name || 'bạn này'}?`)) {
+          handleDirectChat({
+            id: m.sender_id,
+            display_name: m.display_name,
+            city: m.city,
+            school_name: m.school_name,
+            avatar_url: m.avatar_url
+          });
+        }
+      };
+      row.appendChild(av);
+    }
+
+    const wrap = escapeEl('div', 'gmsg-wrap');
+    if (!mine) {
+      const head = escapeEl('div', 'gmsg-meta');
+      head.appendChild(escapeEl('span', 'gmsg-name', m.display_name || 'Sinh viên'));
+      if (m.city) {
+        head.appendChild(escapeEl('span', m.city === 'Huế' ? 'city-tag city-tag-hue' : 'city-tag city-tag-dn', m.city === 'Huế' ? 'Huế' : 'ĐN'));
+      }
+      if (m.school_name) {
+        head.appendChild(escapeEl('span', 'gmsg-school', m.school_name));
+      }
+      wrap.appendChild(head);
+    }
+
+    const bubble = escapeEl('div', 'msg ' + (mine ? 'mine' : 'theirs'));
+    bubble.appendChild(escapeEl('div', '', m.content));
+    const foot = escapeEl('div', 'msg-time');
+    foot.appendChild(document.createTextNode(formatTimeShort(m.created_at)));
+    if (mine || state.isAdmin) {
+      const del = escapeEl('button', 'gmsg-del', '×');
+      del.type = 'button';
+      del.title = 'Xóa tin nhắn';
+      del.onclick = async () => {
+        if (!confirm('Xóa tin nhắn này?')) return;
+        try {
+          await apiDeleteGlobalMessage(m.id);
+          loadGlobalMessages();
+        } catch (err) { toast(err.message || 'Không xóa được.', 'bad'); }
+      };
+      foot.appendChild(del);
+    }
+    bubble.appendChild(foot);
+    wrap.appendChild(bubble);
+    row.appendChild(wrap);
+    box.appendChild(row);
+  });
+  box.scrollTop = box.scrollHeight;
+}
+
+$('global-refresh').onclick = loadGlobalMessages;
+
+$('global-form').onsubmit = async e => {
+  e.preventDefault();
+  const input = $('global-input');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  try {
+    await apiSendGlobalMessage(text);
+    await loadGlobalMessages();
+  } catch (err) {
+    toast(err.message || 'Không gửi được tin nhắn.', 'bad');
+  }
+};
+
 // -------------------- Realtime (Live Supabase) --------------------
 function subscribeRealtime() {
   if (IS_DEMO_MODE || !sb || state.realtimeChannel) return;
@@ -1169,6 +1534,9 @@ function subscribeRealtime() {
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'matches' }, () => {
       loadMatches();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'global_messages' }, () => {
+      if (state.activeTab === 'global') loadGlobalMessages();
     })
     .subscribe();
 }

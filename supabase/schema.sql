@@ -73,6 +73,7 @@ create table if not exists public.swipes (
   swiper_id uuid not null references public.profiles(id) on delete cascade,
   target_id uuid not null references public.profiles(id) on delete cascade,
   liked boolean not null,
+  intro_message text check (intro_message is null or char_length(trim(intro_message)) <= 300),
   created_at timestamptz not null default now(),
   primary key (swiper_id, target_id),
   check (swiper_id <> target_id)
