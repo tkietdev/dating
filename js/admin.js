@@ -231,7 +231,7 @@ function renderUsers() {
     meta.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:5px';
     if (u.city) meta.appendChild(escapeEl('span', 'badge', u.city));
     meta.appendChild(escapeEl('span', u.onboarded ? 'badge badge-ok' : 'badge badge-warn', u.onboarded ? 'Đã có hồ sơ' : 'Chưa xong hồ sơ'));
-    if (u.onboarded && !u.locked) {
+    if (!u.locked) {
       meta.appendChild(escapeEl('span', u.approved !== false ? 'badge badge-ok' : 'badge badge-warn', u.approved !== false ? 'Đã duyệt' : 'Chờ duyệt'));
     }
     if (u.locked) meta.appendChild(escapeEl('span', 'badge badge-bad', 'Đã khóa'));
@@ -239,14 +239,14 @@ function renderUsers() {
     r.appendChild(left);
 
     const actions = escapeEl('div', 'row-actions');
-    if (u.onboarded && !u.locked) {
+    if (!u.locked) {
       const isApproved = u.approved !== false;
       const appBtn = escapeEl('button', isApproved ? 'btn btn-ghost btn-sm' : 'btn btn-ok btn-sm', isApproved ? 'Hủy duyệt' : 'Duyệt');
       appBtn.type = 'button';
       appBtn.onclick = async () => {
         try {
           await adminToggleApprove(u.id, !isApproved);
-          toast(isApproved ? 'Đã hủy duyệt hồ sơ.' : 'Đã duyệt hồ sơ!', 'ok');
+          toast(isApproved ? 'Đã hủy duyệt hồ sơ.' : 'Đã duyệt trước hồ sơ!', 'ok');
           adminLoadAll();
         } catch (err) {
           toast(err.message || 'Lỗi cập nhật.', 'bad');
