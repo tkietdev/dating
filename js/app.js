@@ -773,6 +773,9 @@ async function enterMainApp() {
   showScreen('main-app');
   $('top-admin-link').hidden = !state.isAdmin;
   $('me-admin-btn').hidden = !state.isAdmin;
+  if ($('approval-banner')) {
+    $('approval-banner').hidden = state.profile?.approved !== false || state.isAdmin;
+  }
   switchTab('discover');
   await Promise.all([loadDiscover(), loadMatches()]);
   subscribeRealtime();
@@ -1292,6 +1295,11 @@ function renderMeCard() {
   badges.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px';
   if (p.city) badges.appendChild(escapeEl('span', 'badge', '📍 ' + p.city));
   if (p.major) badges.appendChild(escapeEl('span', 'badge badge-ok', '🎓 ' + p.major));
+  if (p.approved === false && !state.isAdmin) {
+    badges.appendChild(escapeEl('span', 'badge badge-warn', '⏳ Chờ Admin duyệt'));
+  } else {
+    badges.appendChild(escapeEl('span', 'badge badge-ok', '✓ Đã duyệt'));
+  }
   info.appendChild(badges);
   top.appendChild(info);
   box.appendChild(top);

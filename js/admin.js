@@ -39,6 +39,7 @@ async function adminLoadAll() {
       adminState.stats = {
         total_users: db.profiles.length,
         onboarded_users: db.profiles.filter(u => u.onboarded).length,
+        pending_approval: db.profiles.filter(u => u.onboarded && !u.approved && !u.locked).length,
         locked_users: db.profiles.filter(u => u.locked).length,
         total_matches: db.matches.length,
         total_messages: db.messages.length,
@@ -102,6 +103,18 @@ async function adminToggleLock(userId, locked) {
   if (error) throw error;
 }
 
+async function adminToggleApprove(userId, approved) {
+  if (IS_DEMO_MODE) {
+    const db = loadDemoDB();
+    const u = db.profiles.find(x => x.id === userId);
+    if (u) u.approved = approved;
+    saveDemoDB(db);
+    return;
+  }
+  const { error } = await sb.from('profiles').update({ approved }).eq('id', userId);
+  if (error) throw error;
+}
+
 async function adminUpdateReport(reportId, status, note) {
   const done = status !== 'pending';
   const resolved_at = done ? new Date().toISOString() : null;
@@ -130,6 +143,7 @@ function renderStats() {
   const items = [
     ['Người dùng', st.total_users ?? 0],
     ['Đã hoàn tất hồ sơ', st.onboarded_users ?? 0],
+    ['Chờ duyệt', st.pending_approval ?? 0],
     ['Bị khóa', st.locked_users ?? 0],
     ['Lượt tương hợp', st.total_matches ?? 0],
     ['Tin nhắn', st.total_messages ?? 0],
@@ -187,6 +201,8 @@ function renderUsers() {
   const list = adminState.users.filter(u => {
     if (f === 'active' && u.locked) return false;
     if (f === 'locked' && !u.locked) return false;
+    if (f === 'pending_approval' && !(u.onboarded && u.approved === false && !u.locked)) return false;
+    if (f === 'approved' && !u.approved) return false;
     if (q) {
       const hay = `${u.email || ''} ${u.display_name || ''} ${u.major || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -202,18 +218,42 @@ function renderUsers() {
   }
   list.forEach(u => {
     const r = escapeEl('div', 'row');
+    r.style.alignItems = 'flex-start';
     const left = escapeEl('div', '');
     left.style.flex = '1';
     left.appendChild(escapeEl('div', '', `${u.display_name || '(Chưa đặt tên)'} — ${u.email}`));
+    if (u.bio) {
+      const bio = escapeEl('div', 'small', u.bio);
+      bio.style.marginTop = '3px';
+      left.appendChild(bio);
+    }
     const meta = escapeEl('div', '');
-    meta.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:4px';
+    meta.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:5px';
     if (u.city) meta.appendChild(escapeEl('span', 'badge', u.city));
     meta.appendChild(escapeEl('span', u.onboarded ? 'badge badge-ok' : 'badge badge-warn', u.onboarded ? 'Đã có hồ sơ' : 'Chưa xong hồ sơ'));
+    if (u.onboarded && !u.locked) {
+      meta.appendChild(escapeEl('span', u.approved !== false ? 'badge badge-ok' : 'badge badge-warn', u.approved !== false ? 'Đã duyệt' : 'Chờ duyệt'));
+    }
     if (u.locked) meta.appendChild(escapeEl('span', 'badge badge-bad', 'Đã khóa'));
     left.appendChild(meta);
     r.appendChild(left);
 
     const actions = escapeEl('div', 'row-actions');
+    if (u.onboarded && !u.locked) {
+      const isApproved = u.approved !== false;
+      const appBtn = escapeEl('button', isApproved ? 'btn btn-ghost btn-sm' : 'btn btn-ok btn-sm', isApproved ? 'Hủy duyệt' : 'Duyệt');
+      appBtn.type = 'button';
+      appBtn.onclick = async () => {
+        try {
+          await adminToggleApprove(u.id, !isApproved);
+          toast(isApproved ? 'Đã hủy duyệt hồ sơ.' : 'Đã duyệt hồ sơ!', 'ok');
+          adminLoadAll();
+        } catch (err) {
+          toast(err.message || 'Lỗi cập nhật.', 'bad');
+        }
+      };
+      actions.appendChild(appBtn);
+    }
     const btn = escapeEl('button', u.locked ? 'btn btn-ok btn-sm' : 'btn btn-danger btn-sm', u.locked ? 'Mở khóa' : 'Khóa');
     btn.type = 'button';
     btn.onclick = async () => {
