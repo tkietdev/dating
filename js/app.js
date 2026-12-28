@@ -44,6 +44,7 @@ function showScreen(name) {
   ['screen-auth', 'screen-otp', 'screen-profile-form', 'main-app'].forEach(id => {
     $(id).hidden = id !== name;
   });
+  document.body.classList.toggle('in-app', name === 'main-app');
   $('topbar').hidden = name === 'main-app' && state.activeMatch !== null;
 }
 
@@ -1366,12 +1367,16 @@ function renderIncomingLikes() {
     const top = escapeEl('div', '');
     top.style.cssText = 'display:flex;align-items:center;gap:10px';
     const av = escapeEl('div', 'avatar');
+    av.style.cursor = 'pointer';
     renderAvatar(av, item, 46);
+    av.onclick = () => openProfileView(item.swiper_id, item);
     top.appendChild(av);
 
     const info = escapeEl('div', '');
     info.style.flex = '1';
     info.style.minWidth = '0';
+    info.style.cursor = 'pointer';
+    info.onclick = () => openProfileView(item.swiper_id, item);
     info.appendChild(escapeEl('div', 'chat-row-name', `${item.display_name || 'Sinh viên'}, ${calcAge(item.birth_year)}`));
     info.appendChild(escapeEl('div', 'small', [item.school_name, item.city].filter(Boolean).join(' • ')));
     top.appendChild(info);
@@ -1619,6 +1624,23 @@ $('chat-form').onsubmit = async e => {
   }
 };
 
+// Chat Header Profile Viewer
+if ($('chat-partner-open')) {
+  $('chat-partner-open').onclick = () => {
+    if (!state.activeMatch) return;
+    openProfileView(state.activeMatch.partner_id, {
+      id: state.activeMatch.partner_id,
+      display_name: state.activeMatch.display_name,
+      birth_year: state.activeMatch.birth_year,
+      city: state.activeMatch.city,
+      school_name: state.activeMatch.school_name,
+      major: state.activeMatch.major,
+      avatar_url: state.activeMatch.avatar_url,
+      last_seen: state.activeMatch.last_seen
+    }, { hideMessageBtn: true });
+  };
+}
+
 // Chat Options Menu
 $('chat-menu-btn').onclick = () => {
   if (!state.activeMatch) return;
@@ -1844,6 +1866,142 @@ async function loadGlobalMessages() {
   }
 }
 
+async function apiGetPublicProfile(userId) {
+  if (IS_DEMO_MODE) {
+    const db = loadDemoDB();
+    const p = db.profiles.find(x => x.id === userId);
+    if (!p) return null;
+    return { ...p, school_name: getSchoolName(p.school_domain) };
+  }
+  try {
+    const { data, error } = await sb.rpc('get_public_profile', { p_user_id: userId });
+    if (error) return null;
+    return Array.isArray(data) ? data[0] : data;
+  } catch {
+    return null;
+  }
+}
+
+async function openProfileView(userId, fallback = {}, opts = {}) {
+  const modal = $('modal-profile-view');
+  const hero = $('pv-hero');
+  const body = $('pv-body');
+  if (!modal || !hero || !body) return;
+
+  hero.replaceChildren();
+  body.replaceChildren();
+  body.appendChild(escapeEl('p', 'small', 'Đang tải hồ sơ...'));
+  modal.hidden = false;
+
+  const full = await apiGetPublicProfile(userId);
+  const p = { ...fallback, ...(full || {}), id: userId };
+
+  hero.replaceChildren();
+  const closeBtn = escapeEl('button', 'pv-close-float', '✕');
+  closeBtn.type = 'button';
+  closeBtn.onclick = () => { modal.hidden = true; };
+  hero.appendChild(closeBtn);
+
+  const photos = getProfilePhotos(p);
+  let pIdx = 0;
+  if (photos.length) {
+    const img = document.createElement('img');
+    img.src = photos[0];
+    img.alt = p.display_name || 'Sinh viên';
+    hero.appendChild(img);
+    if (photos.length > 1) {
+      const bars = escapeEl('div', 'photo-bars');
+      const barEls = photos.map((_, i) => {
+        const b = escapeEl('div', 'photo-bar' + (i === 0 ? ' active' : ''));
+        bars.appendChild(b);
+        return b;
+      });
+      hero.appendChild(bars);
+      const go = next => {
+        pIdx = (next + photos.length) % photos.length;
+        img.src = photos[pIdx];
+        barEls.forEach((b, i) => b.classList.toggle('active', i === pIdx));
+      };
+      const tapL = escapeEl('button', 'photo-tap photo-tap-left');
+      tapL.type = 'button';
+      tapL.onclick = () => go(pIdx - 1);
+      const tapR = escapeEl('button', 'photo-tap photo-tap-right');
+      tapR.type = 'button';
+      tapR.onclick = () => go(pIdx + 1);
+      hero.append(tapL, tapR);
+    }
+  } else {
+    hero.style.background = avatarGradient(p.id);
+    hero.appendChild(escapeEl('div', 'hero-initials', initialsOf(p.display_name)));
+  }
+
+  const presence = formatPresence(p.last_seen);
+  if (presence.text) {
+    hero.appendChild(escapeEl('div', 'presence-pill' + (presence.online ? ' online' : ''), presence.text));
+  }
+  if (p.city) {
+    hero.appendChild(escapeEl('div', 'city-pill', '📍 ' + p.city));
+  }
+
+  const overlay = escapeEl('div', 'profile-hero-overlay');
+  const nameLine = escapeEl('div', 'profile-hero-name');
+  nameLine.appendChild(escapeEl('span', '', p.display_name || 'Sinh viên'));
+  if (p.birth_year) nameLine.appendChild(escapeEl('span', '', String(calcAge(p.birth_year))));
+  overlay.appendChild(nameLine);
+  const subParts = [p.school_name];
+  if (p.year_of_study) subParts.push(`Năm ${p.year_of_study}`);
+  overlay.appendChild(escapeEl('div', 'profile-hero-sub', subParts.filter(Boolean).join(' • ')));
+  hero.appendChild(overlay);
+
+  body.replaceChildren();
+  const badges = escapeEl('div', '');
+  badges.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px';
+  if (p.major) badges.appendChild(escapeEl('span', 'badge', '🎓 ' + p.major));
+  if (p.gender) badges.appendChild(escapeEl('span', 'badge badge-ok', GENDER_LABELS[p.gender] || 'Khác'));
+  if (badges.childNodes.length) body.appendChild(badges);
+
+  if (p.bio) body.appendChild(escapeEl('p', 'profile-bio', p.bio));
+  if (Array.isArray(p.interests) && p.interests.length) {
+    const chips = escapeEl('div', 'chips');
+    p.interests.forEach(it => chips.appendChild(escapeEl('span', 'chip static', it)));
+    body.appendChild(chips);
+  }
+  if (!full) {
+    body.appendChild(escapeEl('p', 'small', 'Đang hiển thị thông tin cơ bản (chạy supabase/upgrade-profile-view.sql để xem đầy đủ hồ sơ).'));
+  }
+
+  const btnRow = escapeEl('div', 'grid-2');
+  btnRow.style.marginTop = '6px';
+  if (!opts.hideMessageBtn && userId !== state.user?.id) {
+    const msgBtn = escapeEl('button', 'btn btn-sm', '💬 Nhắn tin riêng');
+    msgBtn.type = 'button';
+    msgBtn.style.width = '100%';
+    msgBtn.onclick = () => {
+      modal.hidden = true;
+      handleDirectChat(p);
+    };
+    const close2 = escapeEl('button', 'btn btn-ghost btn-sm', 'Đóng');
+    close2.type = 'button';
+    close2.style.width = '100%';
+    close2.onclick = () => { modal.hidden = true; };
+    btnRow.append(close2, msgBtn);
+  } else {
+    btnRow.style.gridTemplateColumns = '1fr';
+    const close2 = escapeEl('button', 'btn btn-soft btn-sm', 'Đóng');
+    close2.type = 'button';
+    close2.style.width = '100%';
+    close2.onclick = () => { modal.hidden = true; };
+    btnRow.appendChild(close2);
+  }
+  body.appendChild(btnRow);
+}
+
+if ($('modal-profile-view')) {
+  $('modal-profile-view').onclick = e => {
+    if (e.target.id === 'modal-profile-view') $('modal-profile-view').hidden = true;
+  };
+}
+
 function renderGlobalMessages(msgs) {
   const box = $('global-messages');
   box.replaceChildren();
@@ -1862,25 +2020,30 @@ function renderGlobalMessages(msgs) {
     if (!mine) {
       const av = escapeEl('div', 'avatar gmsg-avatar');
       renderAvatar(av, m, 34);
-      av.title = 'Nhắn tin riêng với ' + (m.display_name || 'bạn này');
-      av.onclick = () => {
-        if (confirm(`Nhắn tin riêng với ${m.display_name || 'bạn này'}?`)) {
-          handleDirectChat({
-            id: m.sender_id,
-            display_name: m.display_name,
-            city: m.city,
-            school_name: m.school_name,
-            avatar_url: m.avatar_url
-          });
-        }
-      };
+      av.title = 'Xem hồ sơ ' + (m.display_name || 'bạn này');
+      av.onclick = () => openProfileView(m.sender_id, {
+        id: m.sender_id,
+        display_name: m.display_name,
+        city: m.city,
+        school_name: m.school_name,
+        avatar_url: m.avatar_url
+      });
       row.appendChild(av);
     }
 
     const wrap = escapeEl('div', 'gmsg-wrap');
     if (!mine) {
       const head = escapeEl('div', 'gmsg-meta');
-      head.appendChild(escapeEl('span', 'gmsg-name', m.display_name || 'Sinh viên'));
+      const nameBtn = escapeEl('button', 'gmsg-name-btn', m.display_name || 'Sinh viên');
+      nameBtn.type = 'button';
+      nameBtn.onclick = () => openProfileView(m.sender_id, {
+        id: m.sender_id,
+        display_name: m.display_name,
+        city: m.city,
+        school_name: m.school_name,
+        avatar_url: m.avatar_url
+      });
+      head.appendChild(nameBtn);
       if (m.city) {
         head.appendChild(escapeEl('span', m.city === 'Huế' ? 'city-tag city-tag-hue' : 'city-tag city-tag-dn', m.city === 'Huế' ? 'Huế' : 'ĐN'));
       }
