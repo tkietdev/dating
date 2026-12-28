@@ -105,12 +105,15 @@ async function apiGetCurrentSession() {
   return { user, profile, isAdmin: isAdmin === true };
 }
 
-async function apiSendOtp(email) {
+async function apiSendOtp(email, allowCreate = true) {
   if (IS_DEMO_MODE) {
     state.demoOtp = String(Math.floor(100000 + Math.random() * 900000));
     return { demoCode: state.demoOtp };
   }
-  const { error } = await sb.auth.signInWithOtp({ email });
+  const { error } = await sb.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: allowCreate }
+  });
   if (error) throw error;
   return {};
 }
@@ -571,8 +574,12 @@ $('form-auth').onsubmit = async e => {
   $('auth-err').textContent = '';
   const email = $('auth-email').value.trim().toLowerCase();
   const match = email.match(/^[a-z0-9._-]+@([a-z0-9.-]+)$/);
-  const school = match ? getSchoolByDomain(match[1]) : null;
-  if (!school) {
+  if (!match) {
+    $('auth-err').textContent = 'Vui lòng nhập địa chỉ email hợp lệ.';
+    return;
+  }
+  const school = getSchoolByDomain(match[1]);
+  if (!school && IS_DEMO_MODE) {
     $('auth-err').textContent = 'Email không thuộc trường được hỗ trợ tại Huế hoặc Đà Nẵng.';
     return;
   }
@@ -580,13 +587,17 @@ $('form-auth').onsubmit = async e => {
     $('auth-err').textContent = 'Bạn cần xác nhận đủ 18 tuổi trở lên và đồng ý quy định.';
     return;
   }
+  const allowCreate = Boolean(school);
   const btn = $('btn-send-otp');
   btn.disabled = true;
   btn.textContent = 'Đang gửi...';
   try {
-    const res = await apiSendOtp(email);
+    const res = await apiSendOtp(email, allowCreate);
     state.authEmail = email;
-    $('otp-desc').textContent = `Mã xác thực đã được gửi tới ${email} (${school.name}).`;
+    state.authAllowCreate = allowCreate;
+    $('otp-desc').textContent = school
+      ? `Mã xác thực đã được gửi tới ${email} (${school.name}).`
+      : `Mã xác thực đã được gửi tới ${email}.`;
     if (res.demoCode) {
       $('otp-demo-hint').textContent = `Mã xem thử (web thật sẽ gửi qua email): ${res.demoCode}`;
       $('otp-demo-hint').hidden = false;
@@ -598,7 +609,9 @@ $('form-auth').onsubmit = async e => {
     showScreen('screen-otp');
     startResendCountdown(60);
   } catch (err) {
-    $('auth-err').textContent = err.message || 'Không gửi được mã xác thực.';
+    $('auth-err').textContent = !school
+      ? 'Email không thuộc trường được hỗ trợ tại Huế hoặc Đà Nẵng.'
+      : (err.message || 'Không gửi được mã xác thực.');
   } finally {
     btn.disabled = false;
     btn.textContent = 'Gửi mã xác thực';
@@ -607,7 +620,7 @@ $('form-auth').onsubmit = async e => {
 
 $('btn-resend-otp').onclick = async () => {
   try {
-    const res = await apiSendOtp(state.authEmail);
+    const res = await apiSendOtp(state.authEmail, state.authAllowCreate !== false);
     if (res.demoCode) {
       $('otp-demo-hint').textContent = `Mã xem thử mới: ${res.demoCode}`;
       $('otp-demo-hint').hidden = false;
