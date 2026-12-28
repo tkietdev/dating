@@ -812,6 +812,7 @@ function openProfileForm(isEdit = false) {
   $('pf-seeking').value = p.seeking || 'tat_ca';
   $('pf-city').value = p.city || getSchoolByDomain(p.school_domain)?.city || 'Đà Nẵng';
   $('pf-major').value = p.major || '';
+  if ($('pf-height')) $('pf-height').value = p.height_cm || '';
   $('pf-bio').value = p.bio || '';
   $('pf-bio-count').textContent = $('pf-bio').value.length;
   state.selectedInterests = Array.isArray(p.interests) ? [...p.interests] : [];
@@ -927,6 +928,12 @@ $('form-profile').onsubmit = async e => {
     $('pf-err').textContent = `Năm sinh hợp lệ từ 1980 đến ${maxYear} (đủ 18 tuổi).`;
     return;
   }
+  const heightRaw = $('pf-height')?.value.trim();
+  const height_cm = heightRaw ? Number(heightRaw) : null;
+  if (height_cm !== null && (!Number.isInteger(height_cm) || height_cm < 120 || height_cm > 230)) {
+    $('pf-err').textContent = 'Chiều cao hợp lệ từ 120 đến 230 cm.';
+    return;
+  }
   const payload = {
     display_name,
     birth_year,
@@ -935,6 +942,7 @@ $('form-profile').onsubmit = async e => {
     seeking: $('pf-seeking').value,
     city: $('pf-city').value,
     major: $('pf-major').value.trim() || null,
+    height_cm,
     bio: $('pf-bio').value.trim() || null,
     interests: state.selectedInterests
   };
@@ -1235,9 +1243,15 @@ function renderDiscover() {
   card.appendChild(hero);
 
   const body = escapeEl('div', 'profile-body');
+  const cardBadges = escapeEl('div', '');
+  cardBadges.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px';
   if (cardData.major) {
-    body.appendChild(escapeEl('div', 'badge', '🎓 ' + cardData.major));
+    cardBadges.appendChild(escapeEl('span', 'badge', '🎓 ' + cardData.major));
   }
+  if (cardData.height_cm) {
+    cardBadges.appendChild(escapeEl('span', 'badge badge-ok', '📏 ' + cardData.height_cm + ' cm'));
+  }
+  if (cardBadges.childNodes.length) body.appendChild(cardBadges);
   if (cardData.bio) {
     body.appendChild(escapeEl('p', 'profile-bio', cardData.bio));
   }
@@ -2089,6 +2103,7 @@ function renderMeCard() {
   const badges = escapeEl('div', '');
   badges.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px';
   if (p.city) badges.appendChild(escapeEl('span', 'badge', '📍 ' + p.city));
+  if (p.height_cm) badges.appendChild(escapeEl('span', 'badge badge-ok', '📏 ' + p.height_cm + ' cm'));
   if (p.major) badges.appendChild(escapeEl('span', 'badge badge-ok', '🎓 ' + p.major));
   if (p.approved === false && !state.isAdmin) {
     badges.appendChild(escapeEl('span', 'badge badge-warn', '⏳ Chờ Admin duyệt'));
@@ -2348,6 +2363,7 @@ async function openProfileView(userId, fallback = {}, opts = {}) {
   const badges = escapeEl('div', '');
   badges.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px';
   if (p.major) badges.appendChild(escapeEl('span', 'badge', '🎓 ' + p.major));
+  if (p.height_cm) badges.appendChild(escapeEl('span', 'badge badge-ok', '📏 ' + p.height_cm + ' cm'));
   if (p.gender) badges.appendChild(escapeEl('span', 'badge badge-ok', GENDER_LABELS[p.gender] || 'Khác'));
   if (badges.childNodes.length) body.appendChild(badges);
 

@@ -1121,19 +1121,23 @@ input[type="checkbox"] { width: auto; accent-color: var(--pri); }
 
 /* Profile Viewer Modal */
 .pv-modal {
-  padding: 0;
+  padding: 0 !important;
   overflow: hidden;
   gap: 0;
 }
+.pv-modal .city-pill {
+  top: 22px;
+  right: 54px;
+}
 .pv-close-float {
   position: absolute;
-  top: 12px;
+  top: 16px;
   right: 12px;
   width: 34px;
   height: 34px;
   border-radius: 50%;
   border: 0;
-  background: rgba(15, 6, 10, 0.58);
+  background: rgba(15, 6, 10, 0.62);
   color: #fff;
   font-size: 16px;
   cursor: pointer;
