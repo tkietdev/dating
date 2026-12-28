@@ -113,14 +113,20 @@
         </div>
 
         <form id="form-profile" novalidate>
-          <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px">
+          <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px">
             <div id="pf-avatar-preview" class="avatar" style="width:74px;height:74px;font-size:24px">SV</div>
             <div style="flex:1">
               <label for="pf-avatar-file" class="btn btn-soft btn-sm" style="cursor:pointer;display:inline-flex">Tải ảnh
-                đại diện</label>
+                chính</label>
               <input type="file" id="pf-avatar-file" accept="image/*" hidden>
-              <p class="small" style="margin-top:5px">Tự động nén ảnh nhẹ khi tải lên (JPG/PNG/WebP).</p>
+              <p class="small" style="margin-top:5px">Tự động nén nhẹ khi tải lên (tối đa 4 ảnh/hồ sơ).</p>
             </div>
+          </div>
+
+          <div class="field">
+            <label>Album ảnh hồ sơ (<span id="pf-album-count">0</span>/4)</label>
+            <div id="pf-album-grid" class="album-grid"></div>
+            <input type="file" id="pf-album-file" accept="image/*" hidden>
           </div>
 
           <div class="field">

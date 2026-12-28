@@ -17,6 +17,9 @@ const state = {
   selectedInterests: [],
   avatarFile: null,
   avatarDataUrl: null,
+  albumItems: [],
+  activePhotoIdx: 0,
+  presenceTimer: null,
   discoverCity: 'tat_ca',
   discoverGender: 'all',
   discoverSchool: 'all',
@@ -166,28 +169,92 @@ async function apiVerifyOtp(email, code) {
   if (r.error) throw r.error;
 }
 
+function formatPresence(iso) {
+  if (!iso) return { text: '', online: false };
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const diffMin = Math.floor(diffMs / 60000);
+  if (diffMin < 5) return { text: 'Đang hoạt động', online: true };
+  if (diffMin < 60) return { text: `Hoạt động ${diffMin}p trước`, online: false };
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return { text: `Hoạt động ${diffHr}g trước`, online: false };
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return { text: `Hoạt động ${diffDay} ngày trước`, online: false };
+  return { text: '', online: false };
+}
+
+function getProfilePhotos(p) {
+  const arr = Array.isArray(p?.photos) ? p.photos.filter(Boolean) : [];
+  if (arr.length) return arr.slice(0, 4);
+  if (p?.avatar_url) return [p.avatar_url];
+  return [];
+}
+
+async function apiTouchLastSeen() {
+  if (IS_DEMO_MODE) {
+    if (!state.user) return;
+    const db = loadDemoDB();
+    const p = db.profiles.find(x => x.id === state.user.id);
+    if (p) {
+      p.last_seen = new Date().toISOString();
+      saveDemoDB(db);
+    }
+    return;
+  }
+  try {
+    await sb.rpc('touch_last_seen');
+  } catch {}
+}
+
+function startPresenceHeartbeat() {
+  clearInterval(state.presenceTimer);
+  apiTouchLastSeen();
+  state.presenceTimer = setInterval(() => {
+    if (document.visibilityState === 'visible' && state.user) {
+      apiTouchLastSeen();
+    }
+  }, 120000);
+}
+
 async function apiSaveProfile(payload) {
+  const kept = state.albumItems.slice(0, 4);
   if (IS_DEMO_MODE) {
     const db = loadDemoDB();
     const p = db.profiles.find(x => x.id === state.user.id);
     if (!p) throw new Error('Không tìm thấy hồ sơ.');
-    Object.assign(p, payload, { onboarded: true, age_ok: true });
-    if (state.avatarDataUrl) p.avatar_url = state.avatarDataUrl;
+    const urls = kept.map(it => it.dataUrl || it.url).filter(Boolean);
+    Object.assign(p, payload, {
+      photos: urls,
+      avatar_url: urls[0] || p.avatar_url || null,
+      onboarded: true,
+      age_ok: true,
+      last_seen: new Date().toISOString()
+    });
     saveDemoDB(db);
     return p;
   }
-  let avatar_url = state.profile.avatar_url;
-  if (state.avatarFile) {
-    const ext = (state.avatarFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const path = `${state.user.id}/avatar.${ext}`;
-    const { error: upErr } = await sb.storage.from('avatars').upload(path, state.avatarFile, { upsert: true });
-    if (upErr) throw upErr;
-    const { data: pub } = sb.storage.from('avatars').getPublicUrl(path);
-    avatar_url = pub.publicUrl + '?v=' + Date.now();
+  const finalUrls = [];
+  for (let i = 0; i < kept.length; i++) {
+    const item = kept[i];
+    if (item.file) {
+      const path = `${state.user.id}/photo_${Date.now()}_${i}.jpg`;
+      const { error: upErr } = await sb.storage.from('avatars').upload(path, item.file, { upsert: true });
+      if (upErr) throw upErr;
+      const { data: pub } = sb.storage.from('avatars').getPublicUrl(path);
+      finalUrls.push(pub.publicUrl);
+    } else if (item.url) {
+      finalUrls.push(item.url);
+    }
   }
-  const update = { ...payload, avatar_url, onboarded: true, last_seen: new Date().toISOString() };
+  const avatar_url = finalUrls[0] || state.profile.avatar_url || null;
+  const update = { ...payload, avatar_url, photos: finalUrls, onboarded: true, last_seen: new Date().toISOString() };
   const { data, error } = await sb.from('profiles').update(update).eq('id', state.user.id).select().single();
-  if (error) throw error;
+  if (error) {
+    // Fallback nếu chưa chạy supabase/upgrade-album-presence.sql
+    const fallback = { ...payload, avatar_url, onboarded: true, last_seen: new Date().toISOString() };
+    const retry = await sb.from('profiles').update(fallback).eq('id', state.user.id).select().single();
+    if (retry.error) throw retry.error;
+    return retry.data;
+  }
   return data;
 }
 
@@ -684,6 +751,42 @@ function renderInterestChips() {
   });
 }
 
+function renderAlbumEditor() {
+  const grid = $('pf-album-grid');
+  if (!grid) return;
+  grid.replaceChildren();
+  const countEl = $('pf-album-count');
+  if (countEl) countEl.textContent = String(state.albumItems.length);
+
+  state.albumItems.forEach((item, idx) => {
+    const slot = escapeEl('div', 'album-slot');
+    const img = document.createElement('img');
+    img.src = item.dataUrl || item.url;
+    img.alt = `Ảnh ${idx + 1}`;
+    slot.appendChild(img);
+    if (idx === 0) slot.appendChild(escapeEl('span', 'album-main-tag', 'Chính'));
+    const rm = escapeEl('button', 'album-remove', '×');
+    rm.type = 'button';
+    rm.title = 'Xóa ảnh';
+    rm.onclick = () => {
+      state.albumItems.splice(idx, 1);
+      renderAlbumEditor();
+      const first = state.albumItems[0];
+      renderAvatar($('pf-avatar-preview'), first ? { avatar_url: first.dataUrl || first.url } : state.profile, 74);
+    };
+    slot.appendChild(rm);
+    grid.appendChild(slot);
+  });
+
+  if (state.albumItems.length < 4) {
+    const add = escapeEl('button', 'album-add', '+');
+    add.type = 'button';
+    add.title = 'Thêm ảnh';
+    add.onclick = () => $('pf-album-file')?.click();
+    grid.appendChild(add);
+  }
+}
+
 function openProfileForm(isEdit = false) {
   const p = state.profile || {};
   $('pf-title').textContent = isEdit ? 'Chỉnh sửa hồ sơ' : 'Hoàn thiện hồ sơ';
@@ -700,7 +803,9 @@ function openProfileForm(isEdit = false) {
   state.selectedInterests = Array.isArray(p.interests) ? [...p.interests] : [];
   state.avatarFile = null;
   state.avatarDataUrl = null;
+  state.albumItems = getProfilePhotos(p).map(url => ({ url }));
   renderInterestChips();
+  renderAlbumEditor();
   renderAvatar($('pf-avatar-preview'), p, 74);
   $('pf-err').textContent = '';
   showScreen('screen-profile-form');
@@ -750,6 +855,7 @@ function compressImage(file, maxDim = 800, quality = 0.82) {
 
 $('pf-avatar-file').onchange = async e => {
   const file = e.target.files?.[0];
+  e.target.value = '';
   if (!file) return;
   if (!file.type.startsWith('image/')) {
     toast('Vui lòng chọn đúng file ảnh.', 'bad');
@@ -759,13 +865,39 @@ $('pf-avatar-file').onchange = async e => {
     const { file: compressed, dataUrl } = await compressImage(file, 800, 0.82);
     state.avatarFile = compressed;
     state.avatarDataUrl = dataUrl;
+    if (state.albumItems.length) {
+      state.albumItems[0] = { file: compressed, dataUrl };
+    } else {
+      state.albumItems.push({ file: compressed, dataUrl });
+    }
     renderAvatar($('pf-avatar-preview'), { avatar_url: dataUrl }, 74);
-    const kb = Math.round(compressed.size / 1024);
-    toast(`Đã nén ảnh gọn nhẹ (${kb} KB).`, 'ok');
+    renderAlbumEditor();
+    toast(`Đã nén ảnh chính (${Math.round(compressed.size / 1024)} KB).`, 'ok');
   } catch (err) {
     toast(err.message || 'Không xử lý được ảnh.', 'bad');
   }
 };
+
+if ($('pf-album-file')) {
+  $('pf-album-file').onchange = async e => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (state.albumItems.length >= 4) return toast('Tối đa 4 ảnh/hồ sơ.', 'bad');
+    if (!file.type.startsWith('image/')) return toast('Vui lòng chọn đúng file ảnh.', 'bad');
+    try {
+      const { file: compressed, dataUrl } = await compressImage(file, 800, 0.82);
+      state.albumItems.push({ file: compressed, dataUrl });
+      renderAlbumEditor();
+      if (state.albumItems.length === 1) {
+        renderAvatar($('pf-avatar-preview'), { avatar_url: dataUrl }, 74);
+      }
+      toast(`Đã thêm ảnh (${Math.round(compressed.size / 1024)} KB).`, 'ok');
+    } catch (err) {
+      toast(err.message || 'Không xử lý được ảnh.', 'bad');
+    }
+  };
+}
 
 $('form-profile').onsubmit = async e => {
   e.preventDefault();
@@ -816,6 +948,7 @@ async function enterMainApp() {
     $('approval-banner').hidden = state.profile?.approved !== false || state.isAdmin;
   }
   switchTab('discover');
+  startPresenceHeartbeat();
   await Promise.all([loadDiscover(), loadMatches()]);
   subscribeRealtime();
 }
@@ -930,18 +1063,53 @@ function renderDiscover() {
   const card = escapeEl('article', 'profile-card');
   card.id = 'active-card';
 
+  const photos = getProfilePhotos(cardData);
+  state.activePhotoIdx = Math.min(state.activePhotoIdx, Math.max(0, photos.length - 1));
   const hero = escapeEl('div', 'profile-hero');
   const stampLike = escapeEl('div', 'swipe-stamp stamp-like', 'THÍCH');
   const stampPass = escapeEl('div', 'swipe-stamp stamp-pass', 'BỎ QUA');
   hero.append(stampLike, stampPass);
-  if (cardData.avatar_url) {
-    const img = document.createElement('img');
-    img.src = cardData.avatar_url;
-    img.alt = cardData.display_name;
-    hero.appendChild(img);
+
+  let heroImg = null;
+  const barEls = [];
+  if (photos.length) {
+    heroImg = document.createElement('img');
+    heroImg.src = photos[state.activePhotoIdx];
+    heroImg.alt = cardData.display_name || 'Sinh viên';
+    hero.appendChild(heroImg);
+    if (photos.length > 1) {
+      const bars = escapeEl('div', 'photo-bars');
+      photos.forEach((_, idx) => {
+        const b = escapeEl('div', 'photo-bar' + (idx === state.activePhotoIdx ? ' active' : ''));
+        barEls.push(b);
+        bars.appendChild(b);
+      });
+      hero.appendChild(bars);
+
+      const updatePhoto = nextIdx => {
+        state.activePhotoIdx = (nextIdx + photos.length) % photos.length;
+        heroImg.src = photos[state.activePhotoIdx];
+        barEls.forEach((b, i) => b.classList.toggle('active', i === state.activePhotoIdx));
+      };
+      const tapL = escapeEl('button', 'photo-tap photo-tap-left');
+      tapL.type = 'button';
+      tapL.setAttribute('aria-label', 'Ảnh trước');
+      tapL.onclick = e => { e.stopPropagation(); updatePhoto(state.activePhotoIdx - 1); };
+      const tapR = escapeEl('button', 'photo-tap photo-tap-right');
+      tapR.type = 'button';
+      tapR.setAttribute('aria-label', 'Ảnh tiếp');
+      tapR.onclick = e => { e.stopPropagation(); updatePhoto(state.activePhotoIdx + 1); };
+      hero.append(tapL, tapR);
+    }
   } else {
     hero.style.background = avatarGradient(cardData.id);
     hero.appendChild(escapeEl('div', 'hero-initials', initialsOf(cardData.display_name)));
+  }
+
+  const presence = formatPresence(cardData.last_seen);
+  if (presence.text) {
+    const pBadge = escapeEl('div', 'presence-pill' + (presence.online ? ' online' : ''), presence.text);
+    hero.appendChild(pBadge);
   }
 
   if (cardData.city) {
@@ -1058,6 +1226,7 @@ async function handleSwipe(liked, intro = null) {
     setTimeout(async () => {
       state.discoverQueue.shift();
       state.discoverAll = state.discoverAll.filter(p => p.id !== target.id);
+      state.activePhotoIdx = 0;
       state.showCardDetails = false;
       renderDiscover();
       if (res && res.matched) {
@@ -1292,7 +1461,10 @@ async function openChatRoom(match) {
   $('chat-room').hidden = false;
   renderAvatar($('chat-partner-avatar'), match, 38);
   $('chat-partner-name').textContent = match.display_name || 'Sinh viên';
-  $('chat-partner-sub').textContent = [match.school_name, match.city].filter(Boolean).join(' • ');
+  const partnerPresence = formatPresence(match.last_seen);
+  $('chat-partner-sub').textContent = partnerPresence.text
+    ? `${partnerPresence.online ? '● ' : ''}${partnerPresence.text} • ${match.school_name || match.city || ''}`
+    : [match.school_name, match.city].filter(Boolean).join(' • ');
   $('chat-messages').innerHTML = '<p class="small" style="text-align:center;margin:auto">Đang tải tin nhắn...</p>';
   try {
     const msgs = await apiGetMessages(match.match_id);
