@@ -18,6 +18,9 @@ const state = {
   avatarFile: null,
   avatarDataUrl: null,
   discoverCity: 'tat_ca',
+  discoverGender: 'all',
+  discoverSchool: 'all',
+  discoverAll: [],
   discoverQueue: [],
   incomingLikes: [],
   matches: [],
@@ -712,20 +715,56 @@ $('pf-bio').oninput = e => {
   $('pf-bio-count').textContent = e.target.value.length;
 };
 
-$('pf-avatar-file').onchange = e => {
+function compressImage(file, maxDim = 800, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        const ratio = Math.min(maxDim / width, maxDim / height);
+        width = Math.round(width * ratio);
+        height = Math.round(height * ratio);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(blob => {
+        if (!blob) return reject(new Error('Không nén được ảnh.'));
+        const compressed = new File([blob], 'avatar.jpg', { type: 'image/jpeg' });
+        resolve({ file: compressed, dataUrl: canvas.toDataURL('image/jpeg', quality) });
+      }, 'image/jpeg', quality);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Không đọc được file ảnh.'));
+    };
+    img.src = objectUrl;
+  });
+}
+
+$('pf-avatar-file').onchange = async e => {
   const file = e.target.files?.[0];
   if (!file) return;
-  if (file.size > 3 * 1024 * 1024) {
-    toast('Ảnh quá lớn, vui lòng chọn ảnh dưới 3MB.', 'bad');
+  if (!file.type.startsWith('image/')) {
+    toast('Vui lòng chọn đúng file ảnh.', 'bad');
     return;
   }
-  state.avatarFile = file;
-  const reader = new FileReader();
-  reader.onload = ev => {
-    state.avatarDataUrl = ev.target.result;
-    renderAvatar($('pf-avatar-preview'), { avatar_url: state.avatarDataUrl }, 74);
-  };
-  reader.readAsDataURL(file);
+  try {
+    const { file: compressed, dataUrl } = await compressImage(file, 800, 0.82);
+    state.avatarFile = compressed;
+    state.avatarDataUrl = dataUrl;
+    renderAvatar($('pf-avatar-preview'), { avatar_url: dataUrl }, 74);
+    const kb = Math.round(compressed.size / 1024);
+    toast(`Đã nén ảnh gọn nhẹ (${kb} KB).`, 'ok');
+  } catch (err) {
+    toast(err.message || 'Không xử lý được ảnh.', 'bad');
+  }
 };
 
 $('form-profile').onsubmit = async e => {
@@ -795,7 +834,10 @@ function switchTab(tab) {
   });
   if (tab === 'me') renderMeCard();
   if (tab === 'matches') renderMatches();
-  if (tab === 'global') loadGlobalMessages();
+  if (tab === 'global') {
+    if ($('nav-global-dot')) $('nav-global-dot').hidden = true;
+    loadGlobalMessages();
+  }
 }
 
 document.querySelectorAll('.nav-item').forEach(btn => {
@@ -803,19 +845,60 @@ document.querySelectorAll('.nav-item').forEach(btn => {
 });
 
 // -------------------- Discover / Swipe --------------------
+function populateDiscoverSchoolFilter() {
+  const sel = $('disc-school-filter');
+  if (!sel) return;
+  const cur = state.discoverSchool;
+  const names = [...new Set(state.discoverAll.map(p => p.school_name).filter(Boolean))].sort();
+  sel.replaceChildren();
+  const optAll = escapeEl('option', '', 'Mọi trường');
+  optAll.value = 'all';
+  sel.appendChild(optAll);
+  names.forEach(name => {
+    const o = escapeEl('option', '', name);
+    o.value = name;
+    sel.appendChild(o);
+  });
+  sel.value = names.includes(cur) ? cur : 'all';
+  state.discoverSchool = sel.value;
+}
+
+function applyDiscoverFilters() {
+  state.discoverQueue = state.discoverAll.filter(p => {
+    if (state.discoverGender !== 'all' && p.gender !== state.discoverGender) return false;
+    if (state.discoverSchool !== 'all' && p.school_name !== state.discoverSchool) return false;
+    return true;
+  });
+  state.showCardDetails = false;
+  renderDiscover();
+}
+
 async function loadDiscover() {
   const stage = $('discover-stage');
   stage.innerHTML = '<div class="empty-state"><div class="small">Đang tìm bạn phù hợp...</div></div>';
   try {
-    state.discoverQueue = await apiGetDiscover(state.discoverCity);
-    state.showCardDetails = false;
-    renderDiscover();
+    state.discoverAll = await apiGetDiscover(state.discoverCity);
+    populateDiscoverSchoolFilter();
+    applyDiscoverFilters();
   } catch (err) {
     stage.innerHTML = '';
     const empty = escapeEl('div', 'empty-state');
     empty.appendChild(escapeEl('p', 'muted', err.message || 'Không tải được danh sách gợi ý.'));
     stage.appendChild(empty);
   }
+}
+
+if ($('disc-gender-filter')) {
+  $('disc-gender-filter').onchange = e => {
+    state.discoverGender = e.target.value;
+    applyDiscoverFilters();
+  };
+}
+if ($('disc-school-filter')) {
+  $('disc-school-filter').onchange = e => {
+    state.discoverSchool = e.target.value;
+    applyDiscoverFilters();
+  };
 }
 
 document.querySelectorAll('[data-disc-city]').forEach(btn => {
@@ -848,6 +931,9 @@ function renderDiscover() {
   card.id = 'active-card';
 
   const hero = escapeEl('div', 'profile-hero');
+  const stampLike = escapeEl('div', 'swipe-stamp stamp-like', 'THÍCH');
+  const stampPass = escapeEl('div', 'swipe-stamp stamp-pass', 'BỎ QUA');
+  hero.append(stampLike, stampPass);
   if (cardData.avatar_url) {
     const img = document.createElement('img');
     img.src = cardData.avatar_url;
@@ -892,6 +978,7 @@ function renderDiscover() {
     body.appendChild(extra);
   }
   card.appendChild(body);
+  attachTouchSwipe(card, stampLike, stampPass);
   stage.appendChild(card);
 
   const actions = escapeEl('div', 'swipe-actions');
@@ -915,6 +1002,49 @@ function renderDiscover() {
   stage.appendChild(actions);
 }
 
+function attachTouchSwipe(cardEl, stampLike, stampPass) {
+  let startX = 0;
+  let currentX = 0;
+  let dragging = false;
+
+  cardEl.addEventListener('pointerdown', e => {
+    if (swiping || e.button > 0) return;
+    dragging = true;
+    startX = e.clientX;
+    currentX = 0;
+    cardEl.style.transition = 'none';
+    cardEl.setPointerCapture?.(e.pointerId);
+  });
+
+  cardEl.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    currentX = e.clientX - startX;
+    const rot = currentX * 0.045;
+    cardEl.style.transform = `translateX(${currentX}px) rotate(${rot}deg)`;
+    const ratio = Math.min(1, Math.abs(currentX) / 95);
+    stampLike.style.opacity = currentX > 0 ? String(ratio) : '0';
+    stampPass.style.opacity = currentX < 0 ? String(ratio) : '0';
+  });
+
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    cardEl.style.transition = '';
+    stampLike.style.opacity = '0';
+    stampPass.style.opacity = '0';
+    if (currentX > 95) {
+      handleSwipe(true);
+    } else if (currentX < -95) {
+      handleSwipe(false);
+    } else {
+      cardEl.style.transform = '';
+    }
+  };
+
+  cardEl.addEventListener('pointerup', endDrag);
+  cardEl.addEventListener('pointercancel', endDrag);
+}
+
 let swiping = false;
 async function handleSwipe(liked, intro = null) {
   if (swiping || !state.discoverQueue.length) return;
@@ -927,6 +1057,7 @@ async function handleSwipe(liked, intro = null) {
     const res = await apiSwipe(target.id, liked, intro);
     setTimeout(async () => {
       state.discoverQueue.shift();
+      state.discoverAll = state.discoverAll.filter(p => p.id !== target.id);
       state.showCardDetails = false;
       renderDiscover();
       if (res && res.matched) {
@@ -1556,8 +1687,12 @@ function subscribeRealtime() {
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'matches' }, () => {
       loadMatches();
     })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'global_messages' }, () => {
-      if (state.activeTab === 'global') loadGlobalMessages();
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'global_messages' }, payload => {
+      if (state.activeTab === 'global') {
+        loadGlobalMessages();
+      } else if (payload.eventType === 'INSERT' && payload.new?.sender_id !== state.user.id) {
+        if ($('nav-global-dot')) $('nav-global-dot').hidden = false;
+      }
     })
     .subscribe();
 }

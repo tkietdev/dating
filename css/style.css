@@ -468,6 +468,59 @@ input[type="checkbox"] { width: auto; accent-color: var(--pri); }
   overflow: hidden;
   box-shadow: var(--shadow-lg);
   transition: transform 0.25s ease, opacity 0.25s ease;
+  touch-action: pan-y;
+  user-select: none;
+  cursor: grab;
+}
+.profile-card:active { cursor: grabbing; }
+.swipe-stamp {
+  position: absolute;
+  top: 22px;
+  padding: 5px 14px;
+  border-radius: 10px;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  border: 3px solid;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 5;
+  text-transform: uppercase;
+}
+.stamp-like {
+  left: 16px;
+  color: #10b981;
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.14);
+  transform: rotate(-14deg);
+}
+.stamp-pass {
+  right: 16px;
+  color: #ef4444;
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.14);
+  transform: rotate(14deg);
+}
+.quick-filter-row {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 8px;
+}
+.quick-filter-row select {
+  padding: 8px 10px;
+  font-size: 12.5px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+.nav-dot {
+  position: absolute;
+  top: 6px;
+  right: 26%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--pri);
+  border: 2px solid var(--bg-elev);
 }
 .profile-card.swipe-left { transform: translateX(-110%) rotate(-12deg); opacity: 0; }
 .profile-card.swipe-right { transform: translateX(110%) rotate(12deg); opacity: 0; }
