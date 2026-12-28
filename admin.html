@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Quản trị — Datting HUSC</title>
+<title>Quản trị — Datting DUT</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -17,7 +17,7 @@
       <div class="brand-mark">⚙</div>
       <div>
         <div>Quản trị Datting DUT</div>
-        <div class="small">Quản lý trường, người dùng &amp; báo cáo vi phạm</div>
+        <div class="small">Quản lý trường, người dùng, báo cáo &amp; góp ý</div>
       </div>
     </div>
     <div style="display:flex;gap:8px">
@@ -37,6 +37,7 @@
       <button type="button" class="tab-btn active" data-tab="schools">Trường học</button>
       <button type="button" class="tab-btn" data-tab="users">Người dùng</button>
       <button type="button" class="tab-btn" data-tab="reports">Báo cáo vi phạm</button>
+      <button type="button" class="tab-btn" data-tab="feedback">Góp ý</button>
     </div>
 
     <!-- Tab: Schools -->
@@ -87,6 +88,20 @@
         </select>
       </div>
       <div id="list-reports" class="list-stack"></div>
+    </section>
+
+    <!-- Tab: Feedback -->
+    <section id="pane-feedback" class="card" hidden style="display:flex;flex-direction:column;gap:14px">
+      <div class="toolbar">
+        <select id="fb-filter">
+          <option value="pending">Chờ xem</option>
+          <option value="planned">Sắp làm</option>
+          <option value="done">Đã làm</option>
+          <option value="dismissed">Đã đóng</option>
+          <option value="all">Tất cả</option>
+        </select>
+      </div>
+      <div id="list-feedback" class="list-stack"></div>
     </section>
   </section>
 </main>

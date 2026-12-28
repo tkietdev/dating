@@ -331,6 +331,7 @@
           </div>
           <button type="button" class="btn btn-soft" id="me-notif-btn">🔔 Bật thông báo tin nhắn</button>
           <button type="button" class="btn btn-ghost" id="me-sound-btn">🔊 Âm thanh thông báo: Bật</button>
+          <button type="button" class="btn btn-soft" id="me-feedback-btn">💡 Hộp góp ý cho Datting DUT</button>
           <button type="button" class="btn btn-ghost" id="me-report-btn">Gửi báo cáo vi phạm</button>
           <button type="button" class="btn btn-ghost" id="me-policy-btn">Quy định &amp; Quyền riêng tư</button>
           <a id="me-admin-btn" href="admin.html" class="btn btn-ghost" hidden>Mở trang Quản trị</a>
@@ -422,6 +423,42 @@
       <div class="match-avatars" id="match-modal-avatars"></div>
       <button type="button" class="btn" id="match-go-chat">Nhắn tin ngay</button>
       <button type="button" class="btn btn-ghost" id="match-keep-swiping">Tiếp tục khám phá</button>
+    </div>
+  </div>
+
+  <!-- MODAL: FEEDBACK BOX -->
+  <div id="modal-feedback" class="modal-backdrop" hidden>
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3>💡 Hộp góp ý</h3>
+        <button type="button" class="icon-btn" id="feedback-close" style="width:32px;height:32px">✕</button>
+      </div>
+      <p class="small">Đề xuất tính năng mới, báo lỗi hoặc chia sẻ ý tưởng để Datting DUT ngày càng xịn hơn!</p>
+      <form id="form-feedback">
+        <div class="field">
+          <label for="fb-category">Chủ đề</label>
+          <select id="fb-category">
+            <option value="tinh_nang">✨ Đề xuất tính năng</option>
+            <option value="giao_dien">🎨 Góp ý giao diện</option>
+            <option value="loi_bug">🐞 Báo lỗi / Bug</option>
+            <option value="khac">💬 Góp ý khác</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fb-content">Nội dung góp ý *</label>
+          <textarea id="fb-content" required minlength="5" maxlength="1000"
+            placeholder="Ví dụ: Thêm mini game ở Sảnh chung, đổi màu nút..."></textarea>
+        </div>
+        <label class="check-row" style="margin-bottom:12px">
+          <input type="checkbox" id="fb-anon">
+          <span>Gửi góp ý <strong>ẩn danh</strong></span>
+        </label>
+        <button type="submit" class="btn">Gửi góp ý</button>
+      </form>
+      <div style="border-top:1px solid var(--line);padding-top:10px;margin-top:4px">
+        <div class="small" style="font-weight:700;margin-bottom:6px">Góp ý bạn đã gửi</div>
+        <div id="my-feedback-list" class="list-stack" style="max-height:190px;overflow-y:auto"></div>
+      </div>
     </div>
   </div>
 

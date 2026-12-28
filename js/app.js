@@ -2145,6 +2145,124 @@ $('me-delete-btn').onclick = async () => {
   }
 };
 
+// -------------------- Feedback Box (Hộp góp ý) --------------------
+const FB_CATEGORIES = {
+  tinh_nang: '✨ Tính năng',
+  giao_dien: '🎨 Giao diện',
+  loi_bug: '🐞 Báo lỗi',
+  khac: '💬 Khác'
+};
+const FB_STATUS = {
+  pending: ['Chờ xem', 'badge-warn'],
+  planned: ['Sắp làm', 'badge'],
+  done: ['Đã làm', 'badge-ok'],
+  dismissed: ['Đã đóng', 'badge-bad']
+};
+
+async function apiGetMyFeedback() {
+  if (IS_DEMO_MODE) {
+    const db = loadDemoDB();
+    return (db.feedback || []).filter(f => f.user_id === state.user.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+  const { data, error } = await sb
+    .from('feedback')
+    .select('*')
+    .eq('user_id', state.user.id)
+    .order('created_at', { ascending: false })
+    .limit(20);
+  if (error) return [];
+  return data || [];
+}
+
+async function apiSubmitFeedback({ category, content, is_anonymous }) {
+  if (IS_DEMO_MODE) {
+    const db = loadDemoDB();
+    if (!db.feedback) db.feedback = [];
+    db.feedback.push({
+      id: Date.now(),
+      user_id: state.user.id,
+      category,
+      content,
+      is_anonymous,
+      status: 'pending',
+      admin_reply: null,
+      created_at: new Date().toISOString()
+    });
+    saveDemoDB(db);
+    return;
+  }
+  const { error } = await sb.from('feedback').insert({
+    user_id: state.user.id,
+    category,
+    content,
+    is_anonymous
+  });
+  if (error) throw error;
+}
+
+async function loadMyFeedback() {
+  const box = $('my-feedback-list');
+  if (!box) return;
+  box.replaceChildren();
+  const list = await apiGetMyFeedback();
+  if (!list.length) {
+    box.appendChild(escapeEl('p', 'small', 'Bạn chưa gửi góp ý nào.'));
+    return;
+  }
+  list.forEach(item => {
+    const card = escapeEl('div', 'row');
+    card.style.cssText = 'flex-direction:column;align-items:stretch;gap:5px;padding:9px 11px';
+    const top = escapeEl('div', '');
+    top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:6px';
+    top.appendChild(escapeEl('span', 'small', FB_CATEGORIES[item.category] || 'Góp ý'));
+    const [stLabel, stCls] = FB_STATUS[item.status] || ['Chờ xem', 'badge'];
+    top.appendChild(escapeEl('span', 'badge ' + stCls, stLabel));
+    card.appendChild(top);
+    card.appendChild(escapeEl('div', '', item.content));
+    if (item.admin_reply) {
+      const rep = escapeEl('div', 'incoming-intro', 'Admin: ' + item.admin_reply);
+      rep.style.fontStyle = 'normal';
+      rep.style.fontSize = '12.5px';
+      card.appendChild(rep);
+    }
+    box.appendChild(card);
+  });
+}
+
+if ($('me-feedback-btn')) {
+  $('me-feedback-btn').onclick = () => {
+    $('fb-content').value = '';
+    $('fb-anon').checked = false;
+    $('modal-feedback').hidden = false;
+    loadMyFeedback();
+  };
+}
+if ($('feedback-close')) $('feedback-close').onclick = () => { $('modal-feedback').hidden = true; };
+if ($('modal-feedback')) {
+  $('modal-feedback').onclick = e => {
+    if (e.target.id === 'modal-feedback') $('modal-feedback').hidden = true;
+  };
+}
+if ($('form-feedback')) {
+  $('form-feedback').onsubmit = async e => {
+    e.preventDefault();
+    const content = $('fb-content').value.trim();
+    if (content.length < 5) return toast('Nhập tối thiểu 5 ký tự nhé!', 'bad');
+    try {
+      await apiSubmitFeedback({
+        category: $('fb-category').value,
+        content,
+        is_anonymous: $('fb-anon').checked
+      });
+      $('fb-content').value = '';
+      toast('Cảm ơn bạn đã góp ý cho Datting DUT! 💡', 'ok');
+      loadMyFeedback();
+    } catch (err) {
+      toast(err.message || 'Chưa gửi được góp ý (chạy supabase/upgrade-feedback.sql).', 'bad');
+    }
+  };
+}
+
 // -------------------- Report & Policy Modals --------------------
 function openReportModal(targetUserId, label) {
   state.reportTargetUserId = targetUserId;
