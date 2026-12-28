@@ -213,8 +213,10 @@
           <button type="button" class="chip active" data-disc-city="tat_ca">Tất cả</button>
           <button type="button" class="chip" data-disc-city="Huế">Huế</button>
           <button type="button" class="chip" data-disc-city="Đà Nẵng">Đà Nẵng</button>
+          <button type="button" class="icon-btn" id="disc-view-toggle" title="Chuyển chế độ Danh sách / Thẻ"
+            style="margin-left:auto;width:34px;height:34px;font-size:15px">🃏</button>
           <button type="button" class="icon-btn" id="btn-refresh-discover" title="Làm mới danh sách"
-            style="margin-left:auto;width:34px;height:34px;font-size:15px">↻</button>
+            style="width:34px;height:34px;font-size:15px">↻</button>
         </div>
         <div class="quick-filter-row">
           <select id="disc-gender-filter" aria-label="Lọc giới tính">
@@ -251,6 +253,7 @@
           <button type="button" id="global-reply-cancel" class="reply-bar-close" aria-label="Hủy trả lời">×</button>
         </div>
         <form id="global-form" class="chat-composer">
+          <button type="button" class="composer-media-btn" id="global-media-btn" title="Emoji, Sticker, GIF">😊</button>
           <input id="global-input" placeholder="Nhắn gì đó cho mọi người..." maxlength="500" autocomplete="off">
           <button type="submit" class="btn">Gửi</button>
         </form>
@@ -300,6 +303,7 @@
           <button type="button" id="chat-reply-cancel" class="reply-bar-close" aria-label="Hủy trả lời">×</button>
         </div>
         <form id="chat-form" class="chat-composer">
+          <button type="button" class="composer-media-btn" id="chat-media-btn" title="Emoji, Sticker, GIF">😊</button>
           <input id="chat-input" placeholder="Nhắn tin..." maxlength="2000" autocomplete="off">
           <button type="submit" class="btn">Gửi</button>
         </form>
@@ -320,6 +324,7 @@
             </select>
           </div>
           <button type="button" class="btn btn-soft" id="me-notif-btn">🔔 Bật thông báo tin nhắn</button>
+          <button type="button" class="btn btn-ghost" id="me-sound-btn">🔊 Âm thanh thông báo: Bật</button>
           <button type="button" class="btn btn-ghost" id="me-report-btn">Gửi báo cáo vi phạm</button>
           <button type="button" class="btn btn-ghost" id="me-policy-btn">Quy định &amp; Quyền riêng tư</button>
           <a id="me-admin-btn" href="admin.html" class="btn btn-ghost" hidden>Mở trang Quản trị</a>
@@ -349,6 +354,29 @@
           <span>Hồ sơ</span>
         </button>
       </nav>
+    </div>
+  </div>
+
+  <!-- MODAL: EMOJI / STICKER / GIF PICKER -->
+  <div id="modal-media-picker" class="modal-backdrop" hidden>
+    <div class="modal media-picker-modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <div class="media-tabs">
+          <button type="button" class="media-tab active" data-mtab="emoji">😊 Emoji</button>
+          <button type="button" class="media-tab" data-mtab="sticker">🎨 Sticker</button>
+          <button type="button" class="media-tab" data-mtab="gif">✨ GIF</button>
+        </div>
+        <button type="button" class="icon-btn" id="media-picker-close" style="width:32px;height:32px">✕</button>
+      </div>
+      <div id="media-pane-emoji" class="emoji-grid"></div>
+      <div id="media-pane-sticker" class="sticker-grid" hidden></div>
+      <div id="media-pane-gif" class="gif-pane" hidden>
+        <div id="gif-preset-grid" class="gif-grid"></div>
+        <form id="form-custom-gif" class="toolbar" style="margin-top:8px">
+          <input id="custom-gif-url" type="url" placeholder="Dán link ảnh .gif (https://...)" style="font-size:13px;padding:8px 11px">
+          <button type="submit" class="btn btn-sm">Gửi GIF</button>
+        </form>
+      </div>
     </div>
   </div>
 

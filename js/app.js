@@ -23,6 +23,7 @@ const state = {
   discoverCity: 'tat_ca',
   discoverGender: 'all',
   discoverSchool: 'all',
+  discoverView: 'list',
   discoverAll: [],
   discoverQueue: [],
   incomingLikes: [],
@@ -1057,21 +1058,114 @@ document.querySelectorAll('[data-disc-city]').forEach(btn => {
 
 $('btn-refresh-discover').onclick = loadDiscover;
 
+if ($('disc-view-toggle')) {
+  $('disc-view-toggle').onclick = () => {
+    state.discoverView = state.discoverView === 'list' ? 'card' : 'list';
+    $('disc-view-toggle').textContent = state.discoverView === 'list' ? '🃏' : '☰';
+    $('disc-view-toggle').title = state.discoverView === 'list' ? 'Chuyển sang vuốt thẻ' : 'Chuyển sang dạng danh sách';
+    renderDiscover();
+  };
+}
+
 function renderDiscover() {
   const stage = $('discover-stage');
   stage.replaceChildren();
-  const cardData = state.discoverQueue[0];
-  if (!cardData) {
+  if (!state.discoverQueue.length) {
     const empty = escapeEl('div', 'empty-state card');
     empty.appendChild(escapeEl('div', 'empty-icon', '✨'));
-    empty.appendChild(escapeEl('h3', '', 'Bạn đã xem hết hồ sơ rồi'));
-    empty.appendChild(escapeEl('p', 'muted', 'Thử đổi bộ lọc thành phố hoặc quay lại sau khi có sinh viên mới nhé.'));
+    empty.appendChild(escapeEl('h3', '', 'Không còn hồ sơ nào phù hợp'));
+    empty.appendChild(escapeEl('p', 'muted', 'Thử đổi bộ lọc thành phố / giới tính / trường hoặc quay lại sau khi có sinh viên mới nhé.'));
     const btn = escapeEl('button', 'btn btn-soft btn-sm', 'Tải lại danh sách');
     btn.onclick = loadDiscover;
     empty.appendChild(btn);
     stage.appendChild(empty);
     return;
   }
+
+  // CHẾ ĐỘ DANH SÁCH (LƯỚI) — xem tất cả cùng lúc, không phải bấm next từng người
+  if (state.discoverView === 'list') {
+    const countRow = escapeEl('div', 'small', `Hiển thị ${state.discoverQueue.length} sinh viên • Bấm vào thẻ để xem đầy đủ`);
+    countRow.style.padding = '0 2px';
+    stage.appendChild(countRow);
+
+    const grid = escapeEl('div', 'discover-list-grid');
+    state.discoverQueue.forEach(p => {
+      const card = escapeEl('article', 'mini-profile-card');
+      const hero = escapeEl('div', 'mini-profile-hero');
+      const photos = getProfilePhotos(p);
+      if (photos.length) {
+        const img = document.createElement('img');
+        img.src = photos[0];
+        img.alt = p.display_name || 'Sinh viên';
+        img.loading = 'lazy';
+        hero.appendChild(img);
+      } else {
+        hero.style.background = avatarGradient(p.id);
+        hero.appendChild(escapeEl('span', 'mini-initials', initialsOf(p.display_name)));
+      }
+      const presence = formatPresence(p.last_seen);
+      if (presence.online) {
+        const dot = escapeEl('span', 'mini-online-dot');
+        dot.title = 'Đang hoạt động';
+        hero.appendChild(dot);
+      }
+      if (p.city) {
+        hero.appendChild(escapeEl('span', 'mini-city-tag', p.city === 'Huế' ? 'Huế' : 'ĐN'));
+      }
+      hero.onclick = () => openProfileView(p.id, p);
+      card.appendChild(hero);
+
+      const info = escapeEl('div', 'mini-profile-body');
+      info.onclick = () => openProfileView(p.id, p);
+      const nameTxt = `${p.display_name || 'Sinh viên'}${p.birth_year ? ', ' + calcAge(p.birth_year) : ''}`;
+      info.appendChild(escapeEl('div', 'mini-name', nameTxt));
+      info.appendChild(escapeEl('div', 'mini-sub', p.school_name || p.major || p.city || ''));
+      card.appendChild(info);
+
+      const acts = escapeEl('div', 'mini-actions');
+      const likeB = escapeEl('button', 'mini-btn mini-btn-like', '♥');
+      likeB.type = 'button';
+      likeB.title = 'Thích';
+      likeB.onclick = async e => {
+        e.stopPropagation();
+        try {
+          const res = await apiSwipe(p.id, true);
+          state.discoverQueue = state.discoverQueue.filter(x => x.id !== p.id);
+          state.discoverAll = state.discoverAll.filter(x => x.id !== p.id);
+          renderDiscover();
+          if (res && res.matched) {
+            await loadMatches();
+            state.lastMatchedObj = state.matches.find(m => m.match_id === res.match_id) || { match_id: res.match_id, ...p };
+            showMatchModal(p);
+          } else {
+            toast(`Đã thích ${p.display_name || 'bạn này'}!`, 'ok');
+          }
+        } catch (err) { toast(err.message || 'Lỗi.', 'bad'); }
+      };
+      const chatB = escapeEl('button', 'mini-btn mini-btn-chat', '💬');
+      chatB.type = 'button';
+      chatB.title = 'Nhắn tin ngay';
+      chatB.onclick = e => {
+        e.stopPropagation();
+        handleDirectChat(p);
+      };
+      const introB = escapeEl('button', 'mini-btn mini-btn-intro', '💌');
+      introB.type = 'button';
+      introB.title = 'Gửi lời chào kèm Thích';
+      introB.onclick = e => {
+        e.stopPropagation();
+        openIntroLikeModal(p);
+      };
+      acts.append(likeB, introB, chatB);
+      card.appendChild(acts);
+      grid.appendChild(card);
+    });
+    stage.appendChild(grid);
+    return;
+  }
+
+  const cardData = state.discoverQueue[0];
+  if (!cardData) return;
 
   const card = escapeEl('article', 'profile-card');
   card.id = 'active-card';
@@ -1337,23 +1431,58 @@ $('match-go-chat').onclick = () => {
 // -------------------- Notifications (Sound, Toast, Title & Browser) --------------------
 const BASE_TITLE = 'Datting DUT — Kết nối sinh viên Huế & Đà Nẵng';
 let audioCtx = null;
+let soundEnabled = true;
+try { soundEnabled = localStorage.getItem('hhmt_sound') !== 'off'; } catch {}
 
-function playNotifSound() {
+function playNotifSound(kind = 'msg') {
+  if (!soundEnabled) return;
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(660, audioCtx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.08);
-    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.22);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.24);
+    const now = audioCtx.currentTime;
+    const playTone = (freq, start, dur, vol = 0.08) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + start);
+      gain.gain.setValueAtTime(vol, now + start);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + start);
+      osc.stop(now + start + dur + 0.02);
+    };
+    if (kind === 'match') {
+      playTone(523.25, 0, 0.14, 0.09);
+      playTone(659.25, 0.1, 0.16, 0.09);
+      playTone(783.99, 0.2, 0.24, 0.1);
+    } else if (kind === 'global') {
+      playTone(587.33, 0, 0.12, 0.05);
+    } else {
+      playTone(660, 0, 0.09, 0.08);
+      playTone(880, 0.08, 0.16, 0.08);
+    }
   } catch {}
+}
+
+function updateSoundBtn() {
+  const btn = $('me-sound-btn');
+  if (!btn) return;
+  btn.textContent = soundEnabled ? '🔊 Âm thanh thông báo: Bật' : '🔇 Âm thanh thông báo: Tắt';
+}
+
+if ($('me-sound-btn')) {
+  $('me-sound-btn').onclick = () => {
+    soundEnabled = !soundEnabled;
+    try { localStorage.setItem('hhmt_sound', soundEnabled ? 'on' : 'off'); } catch {}
+    updateSoundBtn();
+    if (soundEnabled) {
+      playNotifSound('msg');
+      toast('Đã bật âm thanh thông báo.', 'ok');
+    } else {
+      toast('Đã tắt âm thanh thông báo.');
+    }
+  };
 }
 
 function updateNotifBtn() {
@@ -1373,16 +1502,17 @@ function updateNotifBtn() {
   }
 }
 
-function notifyIncoming({ title, body, tab }) {
-  playNotifSound();
+function notifyIncoming({ title, body, tab, kind = 'msg' }) {
+  playNotifSound(kind);
+  const cleanBody = formatMessagePreview(body);
   if (document.visibilityState === 'visible') {
-    toast(`${title}: ${body}`, 'ok');
+    toast(`${title}: ${cleanBody}`, 'ok');
     return;
   }
   if ('Notification' in window && Notification.permission === 'granted') {
     try {
       const n = new Notification(title, {
-        body,
+        body: cleanBody,
         icon: 'icons/icon.svg',
         tag: 'datting-dut-' + (tab || 'msg')
       });
@@ -1393,6 +1523,183 @@ function notifyIncoming({ title, body, tab }) {
       };
     } catch {}
   }
+}
+
+// -------------------- Emoji / Sticker / GIF System --------------------
+const EMOJI_LIST = [
+  '😀','😂','🥰','😍','😘','😊','😉','😎','🥺','😭','😅','🤔',
+  '🤣','😇','🤩','😋','🤤','🤗','🤭','😴','🙄','😡','😱','🤝',
+  '❤️','💕','💖','💘','🔥','✨','🎉','💯','👍','👌','🙏','👋',
+  '☕','🧋','🍜','🍻','🎵','📸','💻','🎓','🌸','🌈','🐱','🐶'
+];
+
+const STICKERS = [
+  { id: 'hi', emoji: '👋', label: 'Chào bạn!', anim: 'stk-wave' },
+  { id: 'heart', emoji: '💖', label: 'Thả tim', anim: 'stk-beat' },
+  { id: 'cafe', emoji: '☕', label: 'Đi cà phê?', anim: 'stk-bounce' },
+  { id: 'shy', emoji: '🙈', label: 'Ngại quá đi', anim: 'stk-wiggle' },
+  { id: 'laugh', emoji: '🤣', label: 'Cười xỉu', anim: 'stk-bounce' },
+  { id: 'cry', emoji: '🥺', label: 'Thương nha', anim: 'stk-pulse' },
+  { id: 'clap', emoji: '🎉', label: 'Quá đỉnh!', anim: 'stk-beat' },
+  { id: 'night', emoji: '🌙', label: 'Ngủ ngon', anim: 'stk-pulse' },
+  { id: 'food', emoji: '🧋', label: 'Trà sữa hem?', anim: 'stk-wiggle' }
+];
+
+const GIF_CARDS = [
+  { id: 'yay', emoji: '🥳', title: 'CHỐT ĐƠN!', bg: 'linear-gradient(135deg,#ec4899,#f97316)' },
+  { id: 'love', emoji: '💘', title: 'YÊU RỒI ĐÓ', bg: 'linear-gradient(135deg,#e11d5c,#fb7185)' },
+  { id: 'wow', emoji: '🤩', title: 'XỊN QUÁ TRỜI', bg: 'linear-gradient(135deg,#8b5cf6,#ec4899)' },
+  { id: 'wait', emoji: '👀', title: 'HÓNG BIẾN', bg: 'linear-gradient(135deg,#0ea5e9,#6366f1)' },
+  { id: 'ok', emoji: '😎', title: 'OK LUÔN BẠN', bg: 'linear-gradient(135deg,#10b981,#06b6d4)' },
+  { id: 'sad', emoji: '😭', title: 'BUỒN XỈU', bg: 'linear-gradient(135deg,#64748b,#334155)' }
+];
+
+function isSafeGifUrl(url) {
+  return /^https:\/\/[^\s"'<>]+$/i.test(url || '');
+}
+
+function formatMessagePreview(text) {
+  const s = String(text || '');
+  if (s.startsWith('[STICKER:')) return '[Sticker]';
+  if (s.startsWith('[GIFCARD:')) return '[GIF]';
+  if (s.startsWith('[GIF:')) return '[GIF]';
+  return s;
+}
+
+function renderMessageContent(container, text) {
+  const s = String(text || '');
+  const sm = s.match(/^\[STICKER:([a-z0-9_-]+)\]$/i);
+  if (sm) {
+    const stk = STICKERS.find(x => x.id === sm[1]);
+    if (stk) {
+      const box = escapeEl('div', 'msg-sticker ' + stk.anim);
+      box.appendChild(escapeEl('div', 'stk-emoji', stk.emoji));
+      box.appendChild(escapeEl('div', 'stk-label', stk.label));
+      container.appendChild(box);
+      return;
+    }
+  }
+  const gm = s.match(/^\[GIFCARD:([a-z0-9_-]+)\]$/i);
+  if (gm) {
+    const gc = GIF_CARDS.find(x => x.id === gm[1]);
+    if (gc) {
+      const box = escapeEl('div', 'msg-gifcard');
+      box.style.background = gc.bg;
+      box.appendChild(escapeEl('span', 'gc-emoji', gc.emoji));
+      box.appendChild(escapeEl('span', 'gc-title', gc.title));
+      container.appendChild(box);
+      return;
+    }
+  }
+  const um = s.match(/^\[GIF:(https:\/\/[^\s"'<>]+)\]$/i);
+  if (um && isSafeGifUrl(um[1])) {
+    const img = document.createElement('img');
+    img.src = um[1];
+    img.alt = 'GIF';
+    img.className = 'msg-gif-img';
+    img.loading = 'lazy';
+    img.referrerPolicy = 'no-referrer';
+    container.appendChild(img);
+    return;
+  }
+  container.appendChild(escapeEl('div', '', s));
+}
+
+let mediaTargetMode = 'global';
+
+function sendRichMedia(content) {
+  $('modal-media-picker').hidden = true;
+  if (mediaTargetMode === 'global') {
+    const replyToId = state.replyGlobal?.id || null;
+    setGlobalReply(null);
+    apiSendGlobalMessage(content, replyToId).then(loadGlobalMessages).catch(err => toast(err.message, 'bad'));
+  } else if (state.activeMatch) {
+    const matchId = state.activeMatch.match_id;
+    const replyToId = state.replyChat?.id || null;
+    setChatReply(null);
+    apiSendMessage(matchId, content, replyToId)
+      .then(() => apiGetMessages(matchId))
+      .then(msgs => { renderMessages(msgs); loadMatches(); })
+      .catch(err => toast(err.message, 'bad'));
+  }
+}
+
+function initMediaPicker() {
+  const emojiBox = $('media-pane-emoji');
+  const stkBox = $('media-pane-sticker');
+  const gifBox = $('gif-preset-grid');
+  if (!emojiBox || !stkBox || !gifBox) return;
+
+  emojiBox.replaceChildren();
+  EMOJI_LIST.forEach(em => {
+    const b = escapeEl('button', 'emoji-btn', em);
+    b.type = 'button';
+    b.onclick = () => {
+      const inp = mediaTargetMode === 'global' ? $('global-input') : $('chat-input');
+      if (inp) {
+        inp.value += em;
+        inp.focus();
+      }
+      $('modal-media-picker').hidden = true;
+    };
+    emojiBox.appendChild(b);
+  });
+
+  stkBox.replaceChildren();
+  STICKERS.forEach(stk => {
+    const b = escapeEl('button', 'sticker-btn');
+    b.type = 'button';
+    b.appendChild(escapeEl('span', 'stk-emoji', stk.emoji));
+    b.appendChild(escapeEl('span', 'stk-label', stk.label));
+    b.onclick = () => sendRichMedia(`[STICKER:${stk.id}]`);
+    stkBox.appendChild(b);
+  });
+
+  gifBox.replaceChildren();
+  GIF_CARDS.forEach(gc => {
+    const b = escapeEl('button', 'gif-card-btn');
+    b.type = 'button';
+    b.style.background = gc.bg;
+    b.appendChild(escapeEl('span', 'gc-emoji', gc.emoji));
+    b.appendChild(escapeEl('span', 'gc-title', gc.title));
+    b.onclick = () => sendRichMedia(`[GIFCARD:${gc.id}]`);
+    gifBox.appendChild(b);
+  });
+
+  document.querySelectorAll('.media-tab').forEach(tab => {
+    tab.onclick = () => {
+      const t = tab.dataset.mtab;
+      document.querySelectorAll('.media-tab').forEach(x => x.classList.toggle('active', x === tab));
+      $('media-pane-emoji').hidden = t !== 'emoji';
+      $('media-pane-sticker').hidden = t !== 'sticker';
+      $('media-pane-gif').hidden = t !== 'gif';
+    };
+  });
+
+  $('media-picker-close').onclick = () => { $('modal-media-picker').hidden = true; };
+  $('modal-media-picker').onclick = e => {
+    if (e.target.id === 'modal-media-picker') $('modal-media-picker').hidden = true;
+  };
+  $('form-custom-gif').onsubmit = e => {
+    e.preventDefault();
+    const url = $('custom-gif-url').value.trim();
+    if (!isSafeGifUrl(url)) return toast('Vui lòng dán link https:// hợp lệ.', 'bad');
+    $('custom-gif-url').value = '';
+    sendRichMedia(`[GIF:${url}]`);
+  };
+}
+
+if ($('global-media-btn')) {
+  $('global-media-btn').onclick = () => {
+    mediaTargetMode = 'global';
+    $('modal-media-picker').hidden = false;
+  };
+}
+if ($('chat-media-btn')) {
+  $('chat-media-btn').onclick = () => {
+    mediaTargetMode = 'dm';
+    $('modal-media-picker').hidden = false;
+  };
 }
 
 function updateDocumentTitle(unreadCount) {
@@ -1541,7 +1848,7 @@ function renderMatches() {
     main.appendChild(top);
 
     const previewText = m.last_message
-      ? (m.last_sender_id === state.user.id ? 'Bạn: ' : '') + m.last_message
+      ? (m.last_sender_id === state.user.id ? 'Bạn: ' : '') + formatMessagePreview(m.last_message)
       : `Đã tương hợp • ${m.school_name || ''}`;
     main.appendChild(escapeEl('div', 'chat-row-preview', previewText));
     row.appendChild(main);
@@ -1587,7 +1894,7 @@ function setChatReply(msg) {
   }
   const who = msg.sender_id === state.user.id ? 'chính mình' : (state.activeMatch?.display_name || 'Sinh viên');
   $('chat-reply-name').textContent = `Trả lời ${who}`;
-  $('chat-reply-text').textContent = msg.content;
+  $('chat-reply-text').textContent = formatMessagePreview(msg.content);
   bar.hidden = false;
   $('chat-input')?.focus();
 }
@@ -1602,7 +1909,7 @@ function setGlobalReply(msg) {
   }
   const who = msg.sender_id === state.user.id ? 'chính mình' : (msg.display_name || 'Sinh viên');
   $('global-reply-name').textContent = `Trả lời ${who}`;
-  $('global-reply-text').textContent = msg.content;
+  $('global-reply-text').textContent = formatMessagePreview(msg.content);
   bar.hidden = false;
   $('global-input')?.focus();
 }
@@ -1643,12 +1950,12 @@ function renderMessages(msgs) {
         quote.type = 'button';
         const qName = orig.sender_id === state.user.id ? 'Bạn' : (state.activeMatch?.display_name || 'Sinh viên');
         quote.appendChild(escapeEl('span', 'msg-quote-name', qName));
-        quote.appendChild(escapeEl('span', 'msg-quote-text', orig.content));
+        quote.appendChild(escapeEl('span', 'msg-quote-text', formatMessagePreview(orig.content)));
         quote.onclick = () => scrollToMsg('dm', orig.id);
         bubble.appendChild(quote);
       }
     }
-    bubble.appendChild(escapeEl('div', '', msg.content));
+    renderMessageContent(bubble, msg.content);
     const foot = escapeEl('div', 'msg-time');
     foot.appendChild(document.createTextNode(formatTimeShort(msg.created_at)));
     const repBtn = escapeEl('button', 'gmsg-action', '↩');
@@ -2143,11 +2450,11 @@ function renderGlobalMessages(msgs) {
       const quote = escapeEl('button', 'msg-quote');
       quote.type = 'button';
       quote.appendChild(escapeEl('span', 'msg-quote-name', m.reply_sender_name || 'Sinh viên'));
-      quote.appendChild(escapeEl('span', 'msg-quote-text', m.reply_content));
+      quote.appendChild(escapeEl('span', 'msg-quote-text', formatMessagePreview(m.reply_content)));
       quote.onclick = () => scrollToMsg('gm', m.reply_to_id);
       bubble.appendChild(quote);
     }
-    bubble.appendChild(escapeEl('div', '', m.content));
+    renderMessageContent(bubble, m.content);
     const foot = escapeEl('div', 'msg-time');
     foot.appendChild(document.createTextNode(formatTimeShort(m.created_at)));
     const repBtn = escapeEl('button', 'gmsg-action', '↩');
@@ -2232,15 +2539,20 @@ function subscribeRealtime() {
       notifyIncoming({
         title: 'Tương hợp mới 🎉',
         body: 'Bạn có một cuộc trò chuyện mới!',
-        tab: 'matches'
+        tab: 'matches',
+        kind: 'match'
       });
       loadMatches();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'global_messages' }, payload => {
       if (state.activeTab === 'global') {
         loadGlobalMessages();
+        if (payload.eventType === 'INSERT' && payload.new?.sender_id !== state.user.id) {
+          playNotifSound('global');
+        }
       } else if (payload.eventType === 'INSERT' && payload.new?.sender_id !== state.user.id) {
         if ($('nav-global-dot')) $('nav-global-dot').hidden = false;
+        playNotifSound('global');
       }
     })
     .subscribe();
@@ -2277,6 +2589,8 @@ async function bootstrapSession() {
 (async function init() {
   setThemeIcon();
   updateNotifBtn();
+  updateSoundBtn();
+  initMediaPicker();
   $('demo-banner').hidden = !IS_DEMO_MODE;
   try {
     state.schools = await apiLoadSchools();
