@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { afterEach, beforeEach, test } = require('node:test');
-const handler = require('../api/[...path].js');
+const handler = require('../lib/supabase-api.js');
+const sendOtpHandler = require('../api/auth/send-otp.js');
 
 const originalFetch = global.fetch;
 const originalEnv = {
@@ -48,6 +49,32 @@ async function invoke(path, body, headers = {}) {
   await handler(req, res);
   return res;
 }
+
+test('explicit Vercel OTP route reaches the shared auth handler', async () => {
+  global.fetch = async url => {
+    assert.equal(url, 'https://project.supabase.co/auth/v1/otp');
+    return new Response(JSON.stringify({ message: 'Invalid email address' }), {
+      status: 422,
+      headers: { 'content-type': 'application/json' }
+    });
+  };
+  const req = {
+    url: '/api/auth/send-otp',
+    method: 'POST',
+    headers: {
+      host: 'dating.vercel.app',
+      origin: 'https://dating.vercel.app',
+      'x-forwarded-proto': 'https'
+    },
+    body: { email: 'not-an-email', shouldCreateUser: true }
+  };
+  const res = makeResponse();
+
+  await sendOtpHandler(req, res);
+
+  assert.equal(res.statusCode, 422);
+  assert.deepEqual(JSON.parse(res.body), { message: 'Invalid email address' });
+});
 
 test('OTP verification keeps session tokens in secure HttpOnly cookies', async () => {
   global.fetch = async () => new Response(JSON.stringify({

@@ -16,7 +16,11 @@ dating/
 │   ├── app.js                  # Logic ứng dụng chính
 │   └── admin.js                # Logic trang quản trị
 ├── api/
-│   └── [...path].js            # Vercel Functions cho auth, dữ liệu & upload
+│   ├── supabase.js              # Proxy dữ liệu
+│   ├── auth/                    # OTP, session & sign-out
+│   └── storage/upload.js        # Upload ảnh
+├── lib/
+│   └── supabase-api.js          # Logic dùng chung cho Vercel Functions
 ├── supabase/
 │   └── schema.sql              # SQL schema, RLS, RPC & Storage
 ├── docs/
