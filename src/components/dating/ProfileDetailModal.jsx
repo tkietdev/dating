@@ -31,6 +31,7 @@ export default function ProfileDetailModal() {
   const {
     user,
     profile: me,
+    matches,
     profileModalUser,
     setProfileModalUser,
     swipeUser,
@@ -50,6 +51,7 @@ export default function ProfileDetailModal() {
   const distanceKm = estimateDistanceKm(me, p);
   const presence = formatPresence(p.last_seen);
   const isMe = p.id === user?.id;
+  const isAlreadyMatched = matches.some((m) => m.partner_id === p.id);
 
   const close = () => {
     setPhotoIdx(0);
@@ -220,7 +222,7 @@ export default function ProfileDetailModal() {
           </div>
 
           {/* Dark Floating Action Pill (Reference Image Bottom Bar!) */}
-          {!isMe && (
+          {!isMe && !isAlreadyMatched && (
             <div className="pd-floating-actions">
               <button
                 type="button"
@@ -273,6 +275,17 @@ export default function ProfileDetailModal() {
                 💌 Lời chào
               </button>
             </div>
+          )}
+
+          {!isMe && isAlreadyMatched && (
+            <button
+              type="button"
+              className="btn btn-gradient btn-full"
+              onClick={() => openDirectChatWith(p)}
+            >
+              <MessageCircle size={18} />
+              <span>Nhắn tin với {p.display_name}</span>
+            </button>
           )}
         </div>
       </div>

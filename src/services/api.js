@@ -1,8 +1,9 @@
 /* ==========================================================================
    Unified Application Service Layer
-   - Automatically detects if /api/* Vercel Functions are live.
-   - Falls back smoothly to rich local Demo Mode when running local Vite dev.
-   - Preserves 100% compatibility with existing Supabase RPCs & Vercel proxy.
+   - Automatically detects if /api/* backend (Vercel or Vite local middleware)
+     is live and responding with JSON.
+   - Falls back smoothly to local Demo Mode (?demo=1 or no /api backend).
+   - 100% aligned with lib/supabase-api.js allowlist & supabase/*.sql RPCs.
    ========================================================================== */
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../utils/constants';
 import { getSchoolName } from '../utils/formatters';
@@ -10,9 +11,15 @@ import { createSupabaseProxyClient } from './supabaseProxy';
 import { loadDemoDB, saveDemoDB } from './demoStore';
 
 const sb = createSupabaseProxyClient();
+const LIVE_SOCIAL_KEY = 'vibedate_live_social_v1';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 let runtimeDemoMode = null;
 let demoOtpCode = null;
+
+export function isUuid(value) {
+  return UUID_RE.test(String(value || ''));
+}
 
 function isConfiguredForLive() {
   return (
@@ -21,6 +28,26 @@ function isConfiguredForLive() {
     !SUPABASE_URL.includes('YOUR-PROJECT') &&
     !SUPABASE_ANON_KEY.includes('YOUR-PUBLISHABLE-KEY')
   );
+}
+
+function loadLiveSocialStore() {
+  try {
+    const raw = localStorage.getItem(LIVE_SOCIAL_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        posts: Array.isArray(parsed.posts) ? parsed.posts : [],
+        stories: Array.isArray(parsed.stories) ? parsed.stories : [],
+      };
+    }
+  } catch {}
+  return { posts: [], stories: [] };
+}
+
+function saveLiveSocialStore(store) {
+  try {
+    localStorage.setItem(LIVE_SOCIAL_KEY, JSON.stringify(store));
+  } catch {}
 }
 
 export async function detectRuntimeMode() {
@@ -32,7 +59,6 @@ export async function detectRuntimeMode() {
     runtimeDemoMode = true;
     return true;
   }
-  // Probe /api/auth/user: if running Vite dev without Vercel Functions, it returns 404 HTML
   try {
     const res = await fetch('/api/auth/user', {
       method: 'POST',
@@ -41,6 +67,7 @@ export async function detectRuntimeMode() {
       body: '{}',
     });
     const ct = res.headers.get('content-type') || '';
+    // If running static preview without /api backend, server returns 404 or non-JSON
     if (res.status === 404 || !ct.includes('application/json')) {
       runtimeDemoMode = true;
     } else {
@@ -75,12 +102,14 @@ export async function apiGetCurrentSession() {
   }
   const {
     data: { user },
+    error: authErr,
   } = await sb.auth.getUser();
-  if (!user) return null;
-  const [{ data: profile }, { data: isAdmin }] = await Promise.all([
+  if (authErr || !user) return null;
+  const [{ data: profile, error: profErr }, { data: isAdmin }] = await Promise.all([
     sb.from('profiles').select('*').eq('id', user.id).single(),
     sb.rpc('is_admin'),
   ]);
+  if (profErr && !profile) return { user, profile: null, isAdmin: false };
   return { user, profile, isAdmin: isAdmin === true };
 }
 
@@ -139,7 +168,7 @@ export async function apiVerifyOtp(email, code, defaultCity = 'Đà Nẵng') {
     return;
   }
   const { error } = await sb.auth.verifyOtp({ email, token: code, type: 'email' });
-  if (error) throw new Error('Mã sai hoặc đã hết hạn.');
+  if (error) throw new Error(error.message || 'Mã sai hoặc đã hết hạn.');
   const r = await sb.rpc('confirm_age');
   if (r.error) throw r.error;
 }
@@ -181,11 +210,15 @@ export async function apiQuickDemoLogin() {
     db.swipes.forEach((sw) => {
       if (sw.target_id === 'me') sw.target_id = me.id;
     });
-    // Create 1 active match with initial welcome message so Chat looks alive immediately
     if (!db.matches.length) {
       const mId = db.nextMatchId++;
       const [a, b] = [me.id, 'demo-2'].sort();
-      db.matches.push({ id: mId, user_a: a, user_b: b, created_at: new Date(Date.now() - 3600000).toISOString() });
+      db.matches.push({
+        id: mId,
+        user_a: a,
+        user_b: b,
+        created_at: new Date(Date.now() - 3600000).toISOString(),
+      });
       db.messages.push({
         id: db.nextMsgId++,
         match_id: mId,
@@ -234,6 +267,8 @@ export async function apiSaveProfile(userId, currentProfile, payload, albumItems
     saveDemoDB(db);
     return { ...p };
   }
+
+  // Upload new files to Supabase Storage bucket `avatars` via /api/storage/upload
   const finalUrls = [];
   for (let i = 0; i < kept.length; i++) {
     const item = kept[i];
@@ -247,16 +282,31 @@ export async function apiSaveProfile(userId, currentProfile, payload, albumItems
       finalUrls.push(item.url);
     }
   }
+
   const avatar_url = finalUrls[0] || currentProfile?.avatar_url || null;
-  const update = { ...payload, avatar_url, photos: finalUrls, onboarded: true, last_seen: new Date().toISOString() };
-  const { data, error } = await sb.from('profiles').update(update).eq('id', userId).select().single();
-  if (error) {
-    const fallback = { ...payload, avatar_url, onboarded: true, last_seen: new Date().toISOString() };
-    const retry = await sb.from('profiles').update(fallback).eq('id', userId).select().single();
-    if (retry.error) throw retry.error;
-    return retry.data;
-  }
-  return data;
+  const fullUpdate = {
+    ...payload,
+    avatar_url,
+    photos: finalUrls,
+    onboarded: true,
+    last_seen: new Date().toISOString(),
+  };
+
+  let res = await sb.from('profiles').update(fullUpdate).eq('id', userId).select().single();
+  if (!res.error) return res.data;
+
+  // Fallback 1: if upgrade-album-presence.sql (photos) hasn't been run
+  const withoutPhotos = { ...fullUpdate };
+  delete withoutPhotos.photos;
+  res = await sb.from('profiles').update(withoutPhotos).eq('id', userId).select().single();
+  if (!res.error) return res.data;
+
+  // Fallback 2: if upgrade-height.sql (height_cm) hasn't been run
+  const withoutHeight = { ...withoutPhotos };
+  delete withoutHeight.height_cm;
+  res = await sb.from('profiles').update(withoutHeight).eq('id', userId).select().single();
+  if (res.error) throw res.error;
+  return res.data;
 }
 
 // -------------------- Discover & Explore --------------------
@@ -279,7 +329,7 @@ export async function apiGetDiscover(userId, city = 'tat_ca', schools = []) {
   }
   const { data, error } = await sb.rpc('get_discover_profiles', {
     p_city: city === 'tat_ca' ? null : city,
-    p_limit: 30,
+    p_limit: 50,
   });
   if (error) throw error;
   return data || [];
@@ -326,7 +376,6 @@ export async function apiSwipe(userId, targetId, liked, intro = null, superLike 
         (s) => s.swiper_id === targetId && s.target_id === userId && s.liked
       );
       if (otherSwipe || superLike) {
-        // Super Like in demo mode creates high chance / immediate mutual match for smooth testing
         const [a, b] = [userId, targetId].sort();
         let m = db.matches.find((x) => x.user_a === a && x.user_b === b);
         const isNew = !m;
@@ -363,13 +412,25 @@ export async function apiSwipe(userId, targetId, liked, intro = null, superLike 
     saveDemoDB(db);
     return { matched, match_id };
   }
-  const { data, error } = await sb.rpc('swipe_user', {
+
+  if (!isUuid(targetId)) {
+    throw new Error('ID hồ sơ không hợp lệ cho chế độ Live.');
+  }
+
+  const res = await sb.rpc('swipe_user', {
     p_target: targetId,
     p_liked: liked,
     p_intro: cleanIntro,
   });
-  if (error) throw error;
-  return data;
+  if (!res.error) return res.data;
+
+  // Fallback for older schema.sql where swipe_user only takes (p_target, p_liked)
+  const retry = await sb.rpc('swipe_user', {
+    p_target: targetId,
+    p_liked: liked,
+  });
+  if (retry.error) throw retry.error;
+  return retry.data;
 }
 
 export async function apiRewindDemoSwipe(userId, targetId) {
@@ -380,42 +441,117 @@ export async function apiRewindDemoSwipe(userId, targetId) {
 }
 
 // -------------------- Social Feed & Stories (Instagram Layer) --------------------
-export async function apiGetFeed(schools = []) {
-  const db = loadDemoDB();
-  const profileMap = new Map(db.profiles.map((p) => [p.id, p]));
-  const enrichAuthor = (uid) => {
-    const p = profileMap.get(uid);
-    if (!p) return { id: uid, display_name: 'Sinh viên', city: 'Đà Nẵng', school_name: 'Sinh viên Miền Trung' };
-    return { ...p, school_name: getSchoolName(p.school_domain, schools) };
+// Demo Mode: backed by demoStore.js with full demo profiles/posts/stories.
+// Live Mode: backed by LIVE_SOCIAL_KEY using ONLY real Supabase profiles (valid UUIDs)
+//            so clicking any author/profile/chat button calls real Supabase RPCs safely.
+export async function apiGetFeed(schools = [], knownProfiles = []) {
+  if (isDemoMode()) {
+    const db = loadDemoDB();
+    const profileMap = new Map(db.profiles.map((p) => [p.id, p]));
+    const enrichAuthor = (uid) => {
+      const p = profileMap.get(uid);
+      if (!p) return { id: uid, display_name: 'Sinh viên', city: 'Đà Nẵng', school_name: 'Sinh viên Miền Trung' };
+      return { ...p, school_name: getSchoolName(p.school_domain, schools) };
+    };
+    const posts = [...(db.posts || [])]
+      .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
+      .map((post) => ({
+        ...post,
+        author: enrichAuthor(post.user_id),
+        comments: (post.comments || []).map((c) => ({
+          ...c,
+          author: enrichAuthor(c.user_id),
+        })),
+      }));
+    const stories = [...(db.stories || [])]
+      .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
+      .map((st) => ({
+        ...st,
+        author: enrichAuthor(st.user_id),
+      }));
+    return { posts, stories };
+  }
+
+  // Live Mode: enrich from real Supabase profiles (me + discover + matches)
+  const store = loadLiveSocialStore();
+  const profileMap = new Map();
+  knownProfiles.filter(Boolean).forEach((p) => {
+    const uid = p.id || p.partner_id || p.swiper_id;
+    if (uid) {
+      profileMap.set(uid, {
+        ...p,
+        id: uid,
+        school_name: p.school_name || getSchoolName(p.school_domain, schools),
+      });
+    }
+  });
+
+  const enrichLiveAuthor = (uid, snapshot) => {
+    const found = profileMap.get(uid);
+    if (found) return found;
+    if (snapshot) return { ...snapshot, id: uid };
+    return { id: uid, display_name: 'Sinh viên', city: 'Huế & Đà Nẵng', school_name: 'Sinh viên Miền Trung' };
   };
-  const posts = [...(db.posts || [])]
+
+  const posts = [...store.posts]
     .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
     .map((post) => ({
       ...post,
-      author: enrichAuthor(post.user_id),
+      author: enrichLiveAuthor(post.user_id, post.author_snapshot),
       comments: (post.comments || []).map((c) => ({
         ...c,
-        author: enrichAuthor(c.user_id),
+        author: enrichLiveAuthor(c.user_id, c.author_snapshot),
       })),
     }));
-  const stories = [...(db.stories || [])]
-    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
-    .map((st) => ({
+
+  // Live stories: user's created stories + auto-surfaced photo moments from real matched/discover students
+  const realPhotoStories = knownProfiles
+    .filter((p) => p && (p.avatar_url || (Array.isArray(p.photos) && p.photos.length)))
+    .filter((p) => !store.stories.some((s) => s.user_id === (p.id || p.partner_id)))
+    .slice(0, 8)
+    .map((p) => {
+      const uid = p.id || p.partner_id;
+      const photo = (Array.isArray(p.photos) && p.photos[0]) || p.avatar_url;
+      return {
+        id: `live-profile-story-${uid}`,
+        user_id: uid,
+        media_url: photo,
+        caption: p.bio || `${p.display_name || 'Sinh viên'} • ${p.school_name || p.city || ''}`,
+        created_at: p.last_seen || p.created_at || new Date().toISOString(),
+        seen: false,
+        author: enrichLiveAuthor(uid, p),
+      };
+    });
+
+  const stories = [
+    ...store.stories.map((st) => ({
       ...st,
-      author: enrichAuthor(st.user_id),
-    }));
+      author: enrichLiveAuthor(st.user_id, st.author_snapshot),
+    })),
+    ...realPhotoStories,
+  ];
+
   return { posts, stories };
 }
 
-export async function apiCreatePost(userId, profile, { media_url, media_type = 'image', caption, location, vibe, tags }) {
-  const db = loadDemoDB();
-  // Ensure live users also exist in local social cache if creating posts in hybrid mode
-  if (!db.profiles.some((p) => p.id === userId) && profile) {
-    db.profiles.push(profile);
-  }
+export async function apiCreatePost(
+  userId,
+  profile,
+  { media_url, media_type = 'image', caption, location, vibe, tags }
+) {
   const post = {
     id: 'post-' + Date.now(),
     user_id: userId,
+    author_snapshot: profile
+      ? {
+          id: userId,
+          display_name: profile.display_name,
+          avatar_url: profile.avatar_url,
+          city: profile.city,
+          school_domain: profile.school_domain,
+          school_name: profile.school_name,
+        }
+      : null,
     media_type,
     media_url,
     caption: caption.trim(),
@@ -427,76 +563,144 @@ export async function apiCreatePost(userId, profile, { media_url, media_type = '
     comments: [],
     created_at: new Date().toISOString(),
   };
-  db.posts.unshift(post);
-  saveDemoDB(db);
+
+  if (isDemoMode()) {
+    const db = loadDemoDB();
+    db.posts.unshift(post);
+    saveDemoDB(db);
+    return post;
+  }
+
+  const store = loadLiveSocialStore();
+  store.posts.unshift(post);
+  saveLiveSocialStore(store);
   return post;
 }
 
 export async function apiTogglePostLike(userId, postId) {
-  const db = loadDemoDB();
-  const post = db.posts.find((p) => p.id === postId);
+  if (isDemoMode()) {
+    const db = loadDemoDB();
+    const post = db.posts.find((p) => p.id === postId);
+    if (!post) return;
+    const idx = post.likes.indexOf(userId);
+    if (idx >= 0) post.likes.splice(idx, 1);
+    else post.likes.push(userId);
+    saveDemoDB(db);
+    return;
+  }
+  const store = loadLiveSocialStore();
+  const post = store.posts.find((p) => p.id === postId);
   if (!post) return;
   const idx = post.likes.indexOf(userId);
   if (idx >= 0) post.likes.splice(idx, 1);
   else post.likes.push(userId);
-  saveDemoDB(db);
+  saveLiveSocialStore(store);
 }
 
 export async function apiTogglePostSave(userId, postId) {
-  const db = loadDemoDB();
-  const post = db.posts.find((p) => p.id === postId);
+  if (isDemoMode()) {
+    const db = loadDemoDB();
+    const post = db.posts.find((p) => p.id === postId);
+    if (!post) return;
+    if (!Array.isArray(post.saved_by)) post.saved_by = [];
+    const idx = post.saved_by.indexOf(userId);
+    if (idx >= 0) post.saved_by.splice(idx, 1);
+    else post.saved_by.push(userId);
+    saveDemoDB(db);
+    return;
+  }
+  const store = loadLiveSocialStore();
+  const post = store.posts.find((p) => p.id === postId);
   if (!post) return;
   if (!Array.isArray(post.saved_by)) post.saved_by = [];
   const idx = post.saved_by.indexOf(userId);
   if (idx >= 0) post.saved_by.splice(idx, 1);
   else post.saved_by.push(userId);
-  saveDemoDB(db);
+  saveLiveSocialStore(store);
 }
 
 export async function apiAddPostComment(userId, profile, postId, content) {
-  const db = loadDemoDB();
-  if (!db.profiles.some((p) => p.id === userId) && profile) {
-    db.profiles.push(profile);
-  }
-  const post = db.posts.find((p) => p.id === postId);
-  if (!post) return;
-  post.comments.push({
+  const comment = {
     id: 'c-' + Date.now(),
     user_id: userId,
+    author_snapshot: profile
+      ? { id: userId, display_name: profile.display_name, avatar_url: profile.avatar_url }
+      : null,
     content: content.trim(),
     created_at: new Date().toISOString(),
-  });
-  saveDemoDB(db);
+  };
+
+  if (isDemoMode()) {
+    const db = loadDemoDB();
+    const post = db.posts.find((p) => p.id === postId);
+    if (!post) return;
+    post.comments.push(comment);
+    saveDemoDB(db);
+    return;
+  }
+
+  const store = loadLiveSocialStore();
+  const post = store.posts.find((p) => p.id === postId);
+  if (!post) return;
+  post.comments.push(comment);
+  saveLiveSocialStore(store);
 }
 
 export async function apiDeletePost(userId, postId) {
-  const db = loadDemoDB();
-  db.posts = db.posts.filter((p) => !(p.id === postId && p.user_id === userId));
-  saveDemoDB(db);
+  if (isDemoMode()) {
+    const db = loadDemoDB();
+    db.posts = db.posts.filter((p) => !(p.id === postId && p.user_id === userId));
+    saveDemoDB(db);
+    return;
+  }
+  const store = loadLiveSocialStore();
+  store.posts = store.posts.filter((p) => !(p.id === postId && p.user_id === userId));
+  saveLiveSocialStore(store);
 }
 
 export async function apiCreateStory(userId, profile, { media_url, caption }) {
-  const db = loadDemoDB();
-  if (!db.profiles.some((p) => p.id === userId) && profile) {
-    db.profiles.push(profile);
-  }
-  db.stories.unshift({
+  const story = {
     id: 'story-' + Date.now(),
     user_id: userId,
+    author_snapshot: profile
+      ? {
+          id: userId,
+          display_name: profile.display_name,
+          avatar_url: profile.avatar_url,
+          city: profile.city,
+        }
+      : null,
     media_url,
     caption: caption?.trim() || '',
     created_at: new Date().toISOString(),
     seen: false,
-  });
-  saveDemoDB(db);
+  };
+  if (isDemoMode()) {
+    const db = loadDemoDB();
+    db.stories.unshift(story);
+    saveDemoDB(db);
+    return;
+  }
+  const store = loadLiveSocialStore();
+  store.stories.unshift(story);
+  saveLiveSocialStore(store);
 }
 
 export async function apiMarkStorySeen(storyId) {
-  const db = loadDemoDB();
-  const st = db.stories.find((s) => s.id === storyId);
+  if (isDemoMode()) {
+    const db = loadDemoDB();
+    const st = db.stories.find((s) => s.id === storyId);
+    if (st) {
+      st.seen = true;
+      saveDemoDB(db);
+    }
+    return;
+  }
+  const store = loadLiveSocialStore();
+  const st = store.stories.find((s) => s.id === storyId);
   if (st) {
     st.seen = true;
-    saveDemoDB(db);
+    saveLiveSocialStore(store);
   }
 }
 
@@ -517,6 +721,7 @@ export async function apiGetIncomingLikes(userId, schools = []) {
         if (!p || p.locked) return null;
         return {
           ...p,
+          id: p.id,
           swiper_id: p.id,
           school_name: getSchoolName(p.school_domain, schools),
           intro_message: s.intro_message || null,
@@ -528,7 +733,10 @@ export async function apiGetIncomingLikes(userId, schools = []) {
   }
   const { data, error } = await sb.rpc('get_incoming_likes');
   if (error) return [];
-  return data || [];
+  return (data || []).map((row) => ({
+    ...row,
+    id: row.swiper_id,
+  }));
 }
 
 export async function apiStartDirectChat(userId, targetId) {
@@ -564,6 +772,9 @@ export async function apiStartDirectChat(userId, targetId) {
     saveDemoDB(db);
     return { match_id: m.id };
   }
+  if (!isUuid(targetId)) {
+    throw new Error('Không thể nhắn tin với hồ sơ không có ID hợp lệ.');
+  }
   const { data, error } = await sb.rpc('start_direct_chat', { p_target: targetId });
   if (error) throw error;
   return data;
@@ -586,6 +797,7 @@ export async function apiGetMatches(userId, schools = []) {
         return {
           match_id: m.id,
           matched_at: m.created_at,
+          id: p.id,
           partner_id: p.id,
           display_name: p.display_name,
           birth_year: p.birth_year,
@@ -605,7 +817,10 @@ export async function apiGetMatches(userId, schools = []) {
   }
   const { data, error } = await sb.rpc('get_my_matches');
   if (error) throw error;
-  return data || [];
+  return (data || []).map((row) => ({
+    ...row,
+    id: row.partner_id,
+  }));
 }
 
 export async function apiGetMessages(matchId) {
@@ -709,6 +924,7 @@ export async function apiBlock(userId, targetId) {
     saveDemoDB(db);
     return;
   }
+  if (!isUuid(targetId)) return;
   const { error } = await sb.rpc('block_user', { p_target: targetId });
   if (error) throw error;
 }
@@ -721,7 +937,14 @@ export async function apiGetGlobalMessages() {
   return data || [];
 }
 
-export async function apiSendGlobalMessage(userId, profile, content, isAnon = false, replyToId = null, schools = []) {
+export async function apiSendGlobalMessage(
+  userId,
+  profile,
+  content,
+  isAnon = false,
+  replyToId = null,
+  schools = []
+) {
   if (isDemoMode()) {
     const db = loadDemoDB();
     if (!db.globalMessages) db.globalMessages = [];
@@ -738,7 +961,11 @@ export async function apiSendGlobalMessage(userId, profile, content, isAnon = fa
       school_name: isAnon ? 'Ẩn danh' : getSchoolName(profile?.school_domain, schools),
       city: isAnon ? null : profile?.city,
       reply_to_id: orig ? orig.id : null,
-      reply_sender_name: orig ? (orig.is_anonymous ? 'Sinh viên ẩn danh' : orig.display_name || 'Sinh viên') : null,
+      reply_sender_name: orig
+        ? orig.is_anonymous
+          ? 'Sinh viên ẩn danh'
+          : orig.display_name || 'Sinh viên'
+        : null,
       reply_content: orig ? orig.content : null,
     };
     db.globalMessages.push(msg);
@@ -777,10 +1004,11 @@ export async function apiGetPublicProfile(userId, schools = []) {
     if (!p) return null;
     return { ...p, school_name: getSchoolName(p.school_domain, schools) };
   }
+  if (!isUuid(userId)) return null;
   try {
     const { data, error } = await sb.rpc('get_public_profile', { p_user_id: userId });
     if (error) return null;
-    return Array.isArray(data) ? data[0] : data;
+    return Array.isArray(data) ? data[0] || null : data;
   } catch {
     return null;
   }
@@ -849,7 +1077,7 @@ export async function apiReport(userId, { reported_user_id, reported_email, cate
     return;
   }
   const { error } = await sb.from('reports').insert({
-    reported_user_id: reported_user_id || null,
+    reported_user_id: isUuid(reported_user_id) ? reported_user_id : null,
     reported_email: reported_email || null,
     category,
     reason,
@@ -913,14 +1141,15 @@ export async function apiAdminLoadAll() {
     sb.from('feedback').select('*').order('created_at', { ascending: false }).limit(200),
     sb.rpc('admin_stats'),
   ]);
-  if (s.error || u.error || r.error || fb.error || st.error) {
+  if (s.error || u.error || r.error || st.error) {
     throw new Error('Không tải được dữ liệu quản trị (kiểm tra quyền admin).');
   }
   return {
     schools: s.data || [],
     users: u.data || [],
     reports: r.data || [],
-    feedback: fb.data || [],
+    // Feedback table is optional if upgrade-feedback.sql hasn't been applied
+    feedback: fb.error ? [] : fb.data || [],
     stats: st.data || {},
   };
 }

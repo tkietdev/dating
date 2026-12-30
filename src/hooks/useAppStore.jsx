@@ -83,11 +83,17 @@ export function AppProvider({ children }) {
 
   const prevMatchesRef = useRef([]);
 
-  const refreshFeed = useCallback(async (schoolList) => {
-    const data = await apiGetFeed(schoolList || schools);
-    setPosts(data.posts);
-    setStories(data.stories);
-  }, [schools]);
+  const refreshFeed = useCallback(
+    async (schoolList, knownProfiles = []) => {
+      const mergedProfiles = knownProfiles.length
+        ? knownProfiles
+        : [profile, ...discoverQueue, ...exploreUsers, ...matches, ...incomingLikes].filter(Boolean);
+      const data = await apiGetFeed(schoolList || schools, mergedProfiles);
+      setPosts(data.posts);
+      setStories(data.stories);
+    },
+    [schools, profile, discoverQueue, exploreUsers, matches, incomingLikes]
+  );
 
   const refreshDiscover = useCallback(
     async (uid, city, schoolList) => {
@@ -166,21 +172,42 @@ export function AppProvider({ children }) {
     async (loadedSchools) => {
       const schoolList = loadedSchools || schools;
       const sess = await apiGetCurrentSession();
-      if (!sess || !sess.profile || sess.profile.locked) {
+      if (!sess) {
         setUser(null);
         setProfile(null);
         setIsAdmin(false);
+        return false;
+      }
+      if (!sess.profile || sess.profile.locked) {
+        await apiLogout();
+        setUser(null);
+        setProfile(null);
+        setIsAdmin(false);
+        toast(
+          sess.profile?.locked
+            ? 'Tài khoản này đã bị khóa bởi Quản trị viên.'
+            : 'Không tải được hồ sơ người dùng.',
+          'bad'
+        );
         return false;
       }
       setUser(sess.user);
       setProfile(sess.profile);
       setIsAdmin(sess.isAdmin);
       if (sess.profile.onboarded) {
+        const [discList, expList, mList, likes] = await Promise.all([
+          apiGetDiscover(sess.user.id, cityFilter, schoolList),
+          apiGetExploreProfiles(sess.user.id, schoolList),
+          apiGetMatches(sess.user.id, schoolList),
+          apiGetIncomingLikes(sess.user.id, schoolList),
+        ]);
+        setDiscoverQueue(discList);
+        setExploreUsers(expList);
+        prevMatchesRef.current = mList;
+        setMatches(mList);
+        setIncomingLikes(likes);
         await Promise.all([
-          refreshFeed(schoolList),
-          refreshDiscover(sess.user.id, cityFilter, schoolList),
-          refreshExplore(sess.user.id, schoolList),
-          refreshMatches(sess.user.id, schoolList, false),
+          refreshFeed(schoolList, [sess.profile, ...discList, ...expList, ...mList, ...likes]),
           refreshGlobalMessages(),
         ]);
       }
@@ -279,15 +306,18 @@ export function AppProvider({ children }) {
 
   const swipeUser = useCallback(
     async (target, liked, { intro = null, superLike = false } = {}) => {
-      if (!user?.id || !target?.id) return;
+      const targetId = target?.id || target?.swiper_id || target?.partner_id;
+      if (!user?.id || !targetId) return;
       try {
-        const res = await apiSwipe(user.id, target.id, liked, intro, superLike);
-        setLastSwipedProfile(target);
-        setDiscoverQueue((prev) => prev.filter((p) => p.id !== target.id));
+        const res = await apiSwipe(user.id, targetId, liked, intro, superLike);
+        setLastSwipedProfile({ ...target, id: targetId });
+        setDiscoverQueue((prev) => prev.filter((p) => p.id !== targetId));
+        setExploreUsers((prev) => prev.filter((p) => p.id !== targetId));
+        setIncomingLikes((prev) => prev.filter((p) => p.swiper_id !== targetId && p.id !== targetId));
         if (res?.matched) {
           playNotifSound('match');
           await refreshMatches(user.id, schools, false);
-          setMatchModalPartner({ ...target, match_id: res.match_id });
+          setMatchModalPartner({ ...target, id: targetId, match_id: res.match_id });
         } else if (liked && intro) {
           toast(`Đã gửi Thích & lời chào tới ${target.display_name}! 💌`, 'ok');
         } else if (superLike) {
@@ -315,9 +345,10 @@ export function AppProvider({ children }) {
 
   const openDirectChatWith = useCallback(
     async (target) => {
-      if (!user?.id || !target?.id) return;
+      const targetId = target?.id || target?.partner_id || target?.swiper_id;
+      if (!user?.id || !targetId) return;
       try {
-        const res = await apiStartDirectChat(user.id, target.id);
+        const res = await apiStartDirectChat(user.id, targetId);
         await refreshMatches(user.id, schools, false);
         setActiveTab('chat');
         setChatMode('dm');
@@ -335,10 +366,13 @@ export function AppProvider({ children }) {
     async (targetUser) => {
       if (!targetUser) return;
       const uid = targetUser.id || targetUser.partner_id || targetUser.swiper_id;
-      setProfileModalUser(targetUser);
+      const normalized = { ...targetUser, id: uid };
+      setProfileModalUser(normalized);
       if (uid) {
         const full = await apiGetPublicProfile(uid, schools);
-        if (full) setProfileModalUser((prev) => (prev ? { ...prev, ...full } : full));
+        if (full) {
+          setProfileModalUser((prev) => (prev ? { ...prev, ...full, id: uid } : { ...full, id: uid }));
+        }
       }
     },
     [schools]

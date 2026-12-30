@@ -20,15 +20,23 @@ function localApiMiddlewarePlugin() {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
-  if (env.SUPABASE_URL && !process.env.SUPABASE_URL) {
-    process.env.SUPABASE_URL = env.SUPABASE_URL;
+  const supabaseUrl = process.env.SUPABASE_URL || env.SUPABASE_URL || env.VITE_SUPABASE_URL || '';
+  const supabaseAnonKey =
+    process.env.SUPABASE_ANON_KEY || env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY || '';
+
+  if (supabaseUrl && !process.env.SUPABASE_URL) {
+    process.env.SUPABASE_URL = supabaseUrl;
   }
-  if (env.SUPABASE_ANON_KEY && !process.env.SUPABASE_ANON_KEY) {
-    process.env.SUPABASE_ANON_KEY = env.SUPABASE_ANON_KEY;
+  if (supabaseAnonKey && !process.env.SUPABASE_ANON_KEY) {
+    process.env.SUPABASE_ANON_KEY = supabaseAnonKey;
   }
 
   return {
     plugins: [react(), localApiMiddlewarePlugin()],
+    define: {
+      __APP_SUPABASE_URL__: JSON.stringify(supabaseUrl),
+      __APP_SUPABASE_ANON_KEY__: JSON.stringify(supabaseAnonKey),
+    },
     build: {
       outDir: 'dist',
       rollupOptions: {

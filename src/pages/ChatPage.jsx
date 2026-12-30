@@ -112,6 +112,21 @@ export default function ChatPage() {
     }
   }, [chatMode, activeMatchId]);
 
+  // Auto-refresh open DM messages when live 8s polling detects a new message
+  useEffect(() => {
+    if (chatMode === 'dm' && activeMatchId && activeMatch?.last_message_at) {
+      apiGetMessages(activeMatchId)
+        .then(async (msgs) => {
+          setDmMessages(msgs);
+          if (Number(activeMatch.unread_count) > 0) {
+            await apiMarkRead(user.id, activeMatchId);
+            await refreshMatches(user.id, schools, false);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [chatMode, activeMatchId, activeMatch?.last_message_at]);
+
   useEffect(() => {
     if (chatMode === 'global') {
       refreshGlobalMessages();

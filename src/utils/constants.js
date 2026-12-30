@@ -2,10 +2,15 @@
    Shared Constants — Schools, Interests, Categories, Rich Media Presets
    ========================================================================== */
 
+/* global __APP_SUPABASE_URL__, __APP_SUPABASE_ANON_KEY__ */
 export const SUPABASE_URL =
-  import.meta.env.VITE_SUPABASE_URL || 'https://mqgpuoelfzcipzchthdj.supabase.co';
+  (typeof __APP_SUPABASE_URL__ !== 'undefined' && __APP_SUPABASE_URL__) ||
+  import.meta.env.VITE_SUPABASE_URL ||
+  'https://mqgpuoelfzcipzchthdj.supabase.co';
 export const SUPABASE_ANON_KEY =
-  import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_6YsNvZeIw9vKLxbkzgSdlQ_BYUfPB8O';
+  (typeof __APP_SUPABASE_ANON_KEY__ !== 'undefined' && __APP_SUPABASE_ANON_KEY__) ||
+  import.meta.env.VITE_SUPABASE_ANON_KEY ||
+  'sb_publishable_6YsNvZeIw9vKLxbkzgSdlQ_BYUfPB8O';
 
 export const SUPPORTED_SCHOOLS = [
   { domain: 'husc.edu.vn', name: 'ĐH Khoa học, ĐH Huế', city: 'Huế' },

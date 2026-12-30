@@ -15,11 +15,14 @@ export function createSupabaseProxyClient() {
     const result = response.status === 204 ? null : await response.json().catch(() => null);
     if (!response.ok) {
       const error = result?.error || result || {};
-      const err = Object.assign(
-        new Error(error.message || `Request failed (${response.status}).`),
-        error,
-        { status: response.status }
-      );
+      const msg =
+        error.message ||
+        error.msg ||
+        error.error_description ||
+        result?.msg ||
+        result?.message ||
+        `Request failed (${response.status}).`;
+      const err = Object.assign(new Error(msg), error, { status: response.status });
       return { data: null, error: err };
     }
     return { data: result, error: null };
