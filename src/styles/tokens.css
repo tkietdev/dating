@@ -1,0 +1,130 @@
+/* ==========================================================================
+   VibeDate Design System — Tokens (Light & Dark)
+   Inspired by Instagram editorial minimalism + reference violet/gold aesthetic
+   ========================================================================== */
+
+:root {
+  /* Surfaces */
+  --bg: #f6f5fb;
+  --bg-subtle: #efedf8;
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --surface-glass: rgba(255, 255, 255, 0.82);
+
+  /* Text */
+  --text: #141320;
+  --text-secondary: #5c5a72;
+  --text-muted: #8c8aa3;
+
+  /* Borders */
+  --border: #e9e6f4;
+  --border-strong: #d8d3eb;
+
+  /* Brand Palette (Reference Violet + Instagram Rose + Gold Star) */
+  --primary: #6c47ff;
+  --primary-hover: #5835eb;
+  --primary-soft: rgba(108, 71, 255, 0.11);
+  --primary-glow: rgba(108, 71, 255, 0.28);
+
+  --accent-rose: #f43f75;
+  --accent-rose-soft: rgba(244, 63, 117, 0.12);
+  --accent-gold: #facc15;
+  --accent-gold-dark: #ca8a04;
+  --accent-gold-soft: rgba(250, 204, 21, 0.18);
+
+  --brand-gradient: linear-gradient(135deg, #6c47ff 0%, #a855f7 52%, #f43f75 100%);
+  --story-gradient: linear-gradient(135deg, #6c47ff 0%, #c026d3 50%, #fb7185 100%);
+
+  /* Semantic */
+  --ok: #10b981;
+  --ok-soft: rgba(16, 185, 129, 0.13);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --danger: #ef4444;
+  --danger-soft: rgba(239, 68, 68, 0.12);
+
+  /* Floating Dark Nav Pill */
+  --nav-pill-bg: #181722;
+  --nav-pill-fg: #a19fb8;
+  --nav-pill-active-bg: #ffffff;
+  --nav-pill-active-fg: #6c47ff;
+
+  /* Radii */
+  --r-xs: 8px;
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 24px;
+  --r-xl: 30px;
+  --r-full: 9999px;
+
+  /* Shadows */
+  --shadow-xs: 0 2px 8px rgba(24, 20, 50, 0.05);
+  --shadow-sm: 0 6px 20px rgba(24, 20, 50, 0.07);
+  --shadow-md: 0 14px 36px rgba(34, 24, 74, 0.11);
+  --shadow-lg: 0 22px 54px rgba(34, 24, 74, 0.16);
+  --shadow-primary: 0 10px 26px rgba(108, 71, 255, 0.32);
+
+  /* Typography */
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Layout metrics */
+  --header-h: 60px;
+  --sidebar-w: 248px;
+  --right-rail-w: 312px;
+  --z-header: 30;
+  --z-nav: 40;
+  --z-modal: 100;
+  --z-toast: 200;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #0c0b12;
+    --bg-subtle: #151421;
+    --surface: #171624;
+    --surface-elevated: #201f31;
+    --surface-glass: rgba(23, 22, 36, 0.84);
+    --text: #f5f4fc;
+    --text-secondary: #b4b1cc;
+    --text-muted: #7c7996;
+    --border: #27253b;
+    --border-strong: #373452;
+    --primary: #7e5eff;
+    --primary-hover: #9175ff;
+    --primary-soft: rgba(126, 94, 255, 0.18);
+    --primary-glow: rgba(126, 94, 255, 0.36);
+    --nav-pill-bg: #222033;
+    --nav-pill-fg: #9c99b5;
+    --nav-pill-active-bg: #ffffff;
+    --nav-pill-active-fg: #6c47ff;
+    --shadow-xs: 0 2px 10px rgba(0, 0, 0, 0.3);
+    --shadow-sm: 0 8px 24px rgba(0, 0, 0, 0.38);
+    --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.48);
+    --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.62);
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #0c0b12;
+  --bg-subtle: #151421;
+  --surface: #171624;
+  --surface-elevated: #201f31;
+  --surface-glass: rgba(23, 22, 36, 0.84);
+  --text: #f5f4fc;
+  --text-secondary: #b4b1cc;
+  --text-muted: #7c7996;
+  --border: #27253b;
+  --border-strong: #373452;
+  --primary: #7e5eff;
+  --primary-hover: #9175ff;
+  --primary-soft: rgba(126, 94, 255, 0.18);
+  --primary-glow: rgba(126, 94, 255, 0.36);
+  --nav-pill-bg: #222033;
+  --nav-pill-fg: #9c99b5;
+  --nav-pill-active-bg: #ffffff;
+  --nav-pill-active-fg: #6c47ff;
+  --shadow-xs: 0 2px 10px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 8px 24px rgba(0, 0, 0, 0.38);
+  --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.48);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.62);
+}

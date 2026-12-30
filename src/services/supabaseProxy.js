@@ -1,23 +1,31 @@
-function createSupabaseProxyClient() {
+/* ==========================================================================
+   Same-Origin Supabase Proxy Client (Compatible with /api/* Vercel Functions)
+   Keeps JWT safely in HttpOnly cookies on the server.
+   ========================================================================== */
+import { SUPABASE_URL } from '../utils/constants';
+
+export function createSupabaseProxyClient() {
   const apiRequest = async (path, body, options = {}) => {
     const response = await fetch(path, {
       method: options.method || 'POST',
       credentials: 'same-origin',
       headers: options.headers || { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body)
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
     const result = response.status === 204 ? null : await response.json().catch(() => null);
     if (!response.ok) {
       const error = result?.error || result || {};
-      return {
-        data: null,
-        error: Object.assign(new Error(error.message || `Request failed (${response.status}).`), error)
-      };
+      const err = Object.assign(
+        new Error(error.message || `Request failed (${response.status}).`),
+        error,
+        { status: response.status }
+      );
+      return { data: null, error: err };
     }
     return { data: result, error: null };
   };
 
-  const from = table => {
+  const from = (table) => {
     let method = 'GET';
     let body;
     let single = false;
@@ -49,7 +57,10 @@ function createSupabaseProxyClient() {
       },
       order(column, { ascending = true } = {}) {
         const order = params.get('order');
-        params.set('order', [order, `${column}.${ascending ? 'asc' : 'desc'}`].filter(Boolean).join(','));
+        params.set(
+          'order',
+          [order, `${column}.${ascending ? 'asc' : 'desc'}`].filter(Boolean).join(',')
+        );
         return this;
       },
       limit(value) {
@@ -67,9 +78,9 @@ function createSupabaseProxyClient() {
           query: params.toString(),
           body,
           returning,
-          single
+          single,
         }).then(resolve, reject);
-      }
+      },
     };
   };
 
@@ -79,14 +90,14 @@ function createSupabaseProxyClient() {
       return apiRequest('/api/supabase', {
         resource: `rpc/${name}`,
         method: 'POST',
-        body: args
+        body: args,
       });
     },
     auth: {
       signInWithOtp({ email, options = {} }) {
         return apiRequest('/api/auth/send-otp', {
           email,
-          shouldCreateUser: options.shouldCreateUser !== false
+          shouldCreateUser: options.shouldCreateUser !== false,
         });
       },
       verifyOtp({ email, token, type }) {
@@ -96,12 +107,12 @@ function createSupabaseProxyClient() {
         const result = await apiRequest('/api/auth/user');
         return {
           data: { user: result.data?.user || null },
-          error: result.error
+          error: result.error,
         };
       },
       signOut() {
         return apiRequest('/api/auth/sign-out', {});
-      }
+      },
     },
     storage: {
       from(bucket) {
@@ -117,21 +128,20 @@ function createSupabaseProxyClient() {
               path,
               contentType: file.type || 'application/octet-stream',
               upsert,
-              file: btoa(binary)
+              file: btoa(binary),
             });
           },
           getPublicUrl(path) {
             return {
               data: {
-                publicUrl: `${SUPABASE_URL}/storage/v1/object/public/${encodeURIComponent(bucket)}/${path
-                  .split('/')
-                  .map(encodeURIComponent)
-                  .join('/')}`
-              }
+                publicUrl: `${SUPABASE_URL}/storage/v1/object/public/${encodeURIComponent(
+                  bucket
+                )}/${path.split('/').map(encodeURIComponent).join('/')}`,
+              },
             };
-          }
+          },
         };
-      }
-    }
+      },
+    },
   };
 }
