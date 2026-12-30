@@ -13,10 +13,7 @@ const IS_DEMO_MODE =
   SUPABASE_URL.includes('YOUR-PROJECT') ||
   SUPABASE_ANON_KEY.includes('YOUR-PUBLISHABLE-KEY');
 
-const sb =
-  !IS_DEMO_MODE && typeof supabase !== 'undefined'
-    ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-    : null;
+const sb = !IS_DEMO_MODE ? createSupabaseProxyClient() : null;
 
 const $ = id => document.getElementById(id);
 

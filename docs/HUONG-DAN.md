@@ -13,7 +13,7 @@ Hỗ trợ 2 chế độ:
    - Các bảng: `schools`, `admins`, `profiles`, `swipes`, `matches`, `messages`, `blocks`, `reports`
    - Toàn bộ RLS policies bảo mật và hàm RPC (`get_discover_profiles`, `swipe_user`, `get_my_matches`, `block_user`, `unmatch_user`, `delete_my_account`, `admin_stats`, ...)
    - Storage bucket `avatars` để người dùng tải ảnh đại diện
-   - Bật Realtime cho `messages` và `matches`
+   - Chính sách RLS cho các bảng và bucket ảnh
    Nếu project đã chạy schema cũ và migration Gmail, chạy thêm `supabase/upgrade-profile-school.sql` để khôi phục danh sách trường và cho phép lưu trường trong hồ sơ.
 3. Vào **Authentication > Hooks**: bật **Before User Created**, loại **Postgres**, chọn hàm `public.check_school_email` để chỉ chấp nhận Gmail.
 4. Vào **Authentication > SMTP Settings**: cấu hình SMTP riêng (Brevo, Resend...). SMTP mặc định của Supabase chỉ gửi được cho thành viên trong team.
@@ -21,29 +21,43 @@ Hỗ trợ 2 chế độ:
    ```html
    <p>Mã xác thực Giao lưu kết nối của bạn: <strong>{{ .Token }}</strong></p>
    ```
-6. Vào **Project Settings > API Keys**, copy **Project URL** và **publishable/anon key** (tuyệt đối KHÔNG dùng `service_role`/`secret` key) rồi dán vào `js/config.js`:
+6. Vào **Project Settings > API Keys**, lấy **Project URL** và **publishable/anon key**. Không dùng `service_role`/`secret` key. Điền URL và publishable/anon key vào `js/config.js` để bật chế độ live:
    ```js
    const SUPABASE_URL = 'https://xxxxx.supabase.co';
-   const SUPABASE_ANON_KEY = 'eyJ...';
+   const SUPABASE_ANON_KEY = 'sb_publishable_...';
    ```
-7. Chạy thử cục bộ ngay tại thư mục gốc `n:\dating`:
-   ```bash
-   python -m http.server 8000
+7. Trong Vercel, thêm hai Environment Variables cho các môi trường deploy:
+   - `SUPABASE_URL`: cùng Project URL ở bước trên.
+   - `SUPABASE_ANON_KEY`: cùng publishable/anon key ở bước trên.
+
+   Đây là API key public của Supabase, không phải secret. Không đặt `service_role` hoặc secret key vào frontend hay Vercel Function.
+8. Chạy thử live cục bộ bằng Vercel CLI (`vercel dev`) sau khi đặt hai biến môi trường trong PowerShell:
+   ```powershell
+   $env:SUPABASE_URL = 'https://xxxxx.supabase.co'
+   $env:SUPABASE_ANON_KEY = 'sb_publishable_...'
+   vercel dev
    ```
-   Sau đó mở `http://localhost:8000`.
-8. Đăng nhập bằng Gmail của bạn 1 lần, rồi chạy dòng SQL này trong Supabase SQL Editor (thay đúng email của bạn) để cấp quyền admin:
+   Mở URL mà Vercel CLI hiển thị. Không dùng `python -m http.server` cho chế độ live vì máy chủ tĩnh không chạy các endpoint `/api`.
+9. Đăng nhập bằng Gmail của bạn 1 lần, rồi chạy dòng SQL này trong Supabase SQL Editor (thay đúng email của bạn) để cấp quyền admin:
    ```sql
    insert into public.admins (user_id)
    select id from auth.users where email = 'ten@gmail.com';
    ```
-   Sau đó mở `http://localhost:8000/admin.html`.
-9. Đưa lên mạng: deploy trực tiếp thư mục gốc dự án lên **Vercel**, **Netlify** hoặc **Cloudflare Pages**.
+   Sau đó mở trang `admin.html` cùng origin.
+10. Deploy thư mục gốc lên **Vercel**. Các endpoint xác thực và Supabase proxy trong `api/` cần Vercel Functions; deploy như static site trên Netlify/Cloudflare Pages không cung cấp các endpoint này.
+
+## Phiên đăng nhập & bảo mật
+
+- OTP được xác minh bởi Vercel Function; access token và refresh token chỉ được lưu trong cookie `HttpOnly`, `Secure` (production), `SameSite=Lax`. JavaScript không đọc được token.
+- Các truy vấn dữ liệu và upload ảnh đi qua API cùng origin. Function chỉ dùng publishable/anon key; quyền truy cập dữ liệu vẫn do JWT người dùng và Supabase RLS kiểm soát.
+- Vì JWT không được đưa vào trình duyệt, Supabase Realtime không kết nối trực tiếp; tin nhắn và cập nhật match được làm mới định kỳ mỗi 8 giây khi tab đang mở.
+- Đảm bảo Vercel và frontend dùng cùng một Supabase project. Sau khi đổi biến môi trường, redeploy ứng dụng.
 
 ## Tính năng đã hoàn thiện
 -- **Xác thực Gmail**: chỉ cho phép địa chỉ `@gmail.com`, OTP 6 số có đếm ngược gửi lại, xác nhận đủ 18+.
 - **Hồ sơ cá nhân**: tải ảnh đại diện, năm sinh, giới tính, đối tượng tìm kiếm, khu vực, ngành học, năm học, bio, tối đa 6 sở thích.
 - **Khám phá (Discover)**: thẻ vuốt/nút Thích (♥) & Bỏ qua (✕), phím tắt `←` / `→`, lọc thành phố, màn hình chúc mừng khi Match.
-- **Nhắn tin & Tương hợp**: danh sách tương hợp mới, tin nhắn gần nhất, badge chưa đọc, phòng chat Realtime, hủy tương hợp (Unmatch), chặn (Block), báo cáo (Report).
+- **Nhắn tin & Tương hợp**: danh sách tương hợp mới, tin nhắn gần nhất, badge chưa đọc, cập nhật định kỳ, hủy tương hợp (Unmatch), chặn (Block), báo cáo (Report).
 - **Quyền riêng tư & An toàn**: ẩn email người khác trong RPC khám phá/chat, tự xóa tài khoản vĩnh viễn, giao diện Sáng / Tối / Tự động.
 - **Trang Quản trị (`admin.html`)**: thẻ thống kê tổng quan, quản lý trường (Huế/Đà Nẵng), tìm kiếm & khóa/mở khóa người dùng, lọc & xử lý báo cáo vi phạm.
 

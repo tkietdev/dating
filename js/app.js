@@ -38,7 +38,7 @@ const state = {
   reportTargetUserId: null,
   reportTargetEmail: '',
   lastMatchedObj: null,
-  realtimeChannel: null,
+  realtimeTimer: null,
   showCardDetails: false
 };
 
@@ -555,10 +555,10 @@ async function apiReport({ reported_user_id, reported_email, category, reason })
 }
 
 async function apiLogout() {
-  if (state.realtimeChannel && sb) {
-    sb.removeChannel(state.realtimeChannel);
-    state.realtimeChannel = null;
-  }
+  clearInterval(state.realtimeTimer);
+  state.realtimeTimer = null;
+  clearInterval(state.presenceTimer);
+  state.presenceTimer = null;
   if (IS_DEMO_MODE) {
     const db = loadDemoDB();
     db.currentUserId = null;
@@ -577,10 +577,16 @@ async function apiDeleteAccount() {
     db.matches = db.matches.filter(m => m.user_a !== id && m.user_b !== id);
     db.currentUserId = null;
     saveDemoDB(db);
+    clearInterval(state.presenceTimer);
+    state.presenceTimer = null;
     return;
   }
   const { error } = await sb.rpc('delete_my_account');
   if (error) throw error;
+  clearInterval(state.realtimeTimer);
+  state.realtimeTimer = null;
+  clearInterval(state.presenceTimer);
+  state.presenceTimer = null;
   await sb.auth.signOut();
 }
 
@@ -1002,7 +1008,7 @@ async function enterMainApp() {
   switchTab('discover');
   startPresenceHeartbeat();
   await Promise.all([loadDiscover(), loadMatches()]);
-  subscribeRealtime();
+  subscribePeriodicUpdates();
 }
 
 function switchTab(tab) {
@@ -2711,61 +2717,54 @@ $('global-form').onsubmit = async e => {
   }
 };
 
-// -------------------- Realtime (Live Supabase) --------------------
-function subscribeRealtime() {
-  if (IS_DEMO_MODE || !sb || state.realtimeChannel) return;
-  state.realtimeChannel = sb
-    .channel('hhmt-realtime')
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async payload => {
-      const m = payload.new;
-      const isMine = m.sender_id === state.user.id;
-      const inThisChat = state.activeMatch && m.match_id === state.activeMatch.match_id;
-      if (inThisChat) {
-        const msgs = await apiGetMessages(m.match_id);
-        renderMessages(msgs);
-        if (!isMine) {
-          await apiMarkRead(m.match_id);
-          if (document.visibilityState !== 'visible') {
-            notifyIncoming({
-              title: state.activeMatch.display_name || 'Tin nhắn mới',
-              body: m.content,
-              tab: 'matches'
-            });
-          } else {
-            playNotifSound();
+// -------------------- Periodic updates (HttpOnly cookie auth) --------------------
+function subscribePeriodicUpdates() {
+  if (IS_DEMO_MODE || !sb || state.realtimeTimer) return;
+  let checking = false;
+  state.realtimeTimer = setInterval(async () => {
+    if (checking || document.visibilityState !== 'visible') return;
+    checking = true;
+    try {
+      const previous = new Map(state.matches.map(match => [match.match_id, match]));
+      await loadMatches();
+      for (const match of state.matches) {
+        const old = previous.get(match.match_id);
+        if (!old) {
+          notifyIncoming({
+            title: 'Tương hợp mới 🎉',
+            body: 'Bạn có một cuộc trò chuyện mới!',
+            tab: 'matches',
+            kind: 'match'
+          });
+        } else if (match.last_message_at && match.last_message_at !== old.last_message_at &&
+          match.last_sender_id !== state.user.id) {
+          notifyIncoming({
+            title: match.display_name || 'Tin nhắn mới',
+            body: match.last_message || 'Bạn có tin nhắn mới.',
+            tab: 'matches'
+          });
+        }
+      }
+
+      if (state.activeMatch) {
+        const refreshed = state.matches.find(match => match.match_id === state.activeMatch.match_id);
+        if (refreshed) {
+          const previousTime = state.activeMatch.last_message_at;
+          state.activeMatch = refreshed;
+          if (refreshed.last_message_at !== previousTime) {
+            const messages = await apiGetMessages(refreshed.match_id);
+            renderMessages(messages);
+            await apiMarkRead(refreshed.match_id);
           }
         }
-      } else if (!isMine) {
-        const matchObj = state.matches.find(x => x.match_id === m.match_id);
-        notifyIncoming({
-          title: matchObj?.display_name || 'Tin nhắn mới',
-          body: m.content,
-          tab: 'matches'
-        });
       }
-      loadMatches();
-    })
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'matches' }, () => {
-      notifyIncoming({
-        title: 'Tương hợp mới 🎉',
-        body: 'Bạn có một cuộc trò chuyện mới!',
-        tab: 'matches',
-        kind: 'match'
-      });
-      loadMatches();
-    })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'global_messages' }, payload => {
-      if (state.activeTab === 'global') {
-        loadGlobalMessages();
-        if (payload.eventType === 'INSERT' && payload.new?.sender_id !== state.user.id) {
-          playNotifSound('global');
-        }
-      } else if (payload.eventType === 'INSERT' && payload.new?.sender_id !== state.user.id) {
-        if ($('nav-global-dot')) $('nav-global-dot').hidden = false;
-        playNotifSound('global');
-      }
-    })
-    .subscribe();
+      if (state.activeTab === 'global') await loadGlobalMessages();
+    } catch (err) {
+      console.warn('Periodic update failed:', err);
+    } finally {
+      checking = false;
+    }
+  }, 8000);
 }
 
 // -------------------- Bootstrap --------------------

@@ -12,10 +12,13 @@ dating/
 │   └── style.css               # Giao diện (mobile-first, light/dark mode, admin)
 ├── js/
 │   ├── config.js               # Cấu hình Supabase, hằng số, helpers, dữ liệu demo
+│   ├── supabase-proxy-client.js # Client gọi API cùng origin, không lưu JWT ở trình duyệt
 │   ├── app.js                  # Logic ứng dụng chính
 │   └── admin.js                # Logic trang quản trị
+├── api/
+│   └── [...path].js            # Vercel Functions cho auth, dữ liệu & upload
 ├── supabase/
-│   └── schema.sql              # SQL schema, RLS, RPC, Storage & Realtime
+│   └── schema.sql              # SQL schema, RLS, RPC & Storage
 ├── docs/
 │   └── HUONG-DAN.md            # Hướng dẫn cấu hình & triển khai Supabase
 └── legacy/
@@ -35,4 +38,4 @@ python -m http.server 8000
 
 > Khi chưa cấu hình `SUPABASE_URL` và `SUPABASE_ANON_KEY` trong `js/config.js`, ứng dụng tự động chạy ở **chế độ xem thử cục bộ** (`localStorage`).
 
-Xem hướng dẫn cấu hình Supabase thật và deploy tại [docs/HUONG-DAN.md](docs/HUONG-DAN.md).
+Chế độ live cần Vercel Functions; xem hướng dẫn cấu hình Supabase và deploy tại [docs/HUONG-DAN.md](docs/HUONG-DAN.md).

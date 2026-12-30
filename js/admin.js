@@ -64,11 +64,13 @@ async function adminLoadAll() {
         sb.from('feedback').select('*').order('created_at', { ascending: false }).limit(200),
         sb.rpc('admin_stats')
       ]);
-      if (s.error || u.error || r.error) throw new Error('Không tải được dữ liệu quản trị.');
+      if (s.error || u.error || r.error || fb.error || st.error) {
+        throw new Error('Không tải được dữ liệu quản trị.');
+      }
       adminState.schools = s.data || [];
       adminState.users = u.data || [];
       adminState.reports = r.data || [];
-      adminState.feedback = fb.error ? [] : (fb.data || []);
+      adminState.feedback = fb.data || [];
       adminState.stats = st.data || {};
     }
     renderStats();
