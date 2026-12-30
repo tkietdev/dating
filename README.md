@@ -56,7 +56,7 @@ Phiên bản v2.0 đã được **thiết kế lại hoàn toàn UI/UX** theo ph
 
 ## 📂 Cấu trúc thư mục
 
-Xem chi tiết kiến trúc và vai trò từng file tại **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+Xem hướng dẫn chạy & chỉnh sửa giao diện tại **[docs/HUONG-DAN-GIAO-DIEN.md](docs/HUONG-DAN-GIAO-DIEN.md)** và chi tiết kiến trúc tại **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
 ```text
 dateapp/
