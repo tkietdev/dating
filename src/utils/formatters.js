@@ -2,6 +2,7 @@
    Utility Formatters, Match Scoring & Image Compression
    ========================================================================== */
 import { SUPPORTED_SCHOOLS } from './constants';
+import { parseGameMessage } from './icebreakers';
 
 export function calcAge(birthYear) {
   if (!birthYear) return '';
@@ -91,6 +92,12 @@ export function formatMessagePreview(text) {
   const s = String(text || '');
   if (s.startsWith('[STICKER:')) return '🎨 Sticker';
   if (s.startsWith('[GIFCARD:') || s.startsWith('[GIF:')) return '✨ GIF';
+  const game = parseGameMessage(s);
+  if (game) {
+    if (game.type === 'truth') return '✨ Thật: ' + game.item.text;
+    if (game.type === 'dare') return '🔥 Thách: ' + game.item.text;
+    return `⚖️ Chọn 1 trong 2: ${game.item.a} hay ${game.item.b}`;
+  }
   return s;
 }
 

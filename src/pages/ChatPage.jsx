@@ -6,6 +6,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Gamepad2,
   Globe2,
   Heart,
   MessageCircle,
@@ -23,6 +24,7 @@ import EmptyState from '../components/common/EmptyState';
 import MessageBubble from '../components/chat/MessageBubble';
 import MediaPickerModal from '../components/chat/MediaPickerModal';
 import ChatOptionsModal from '../components/chat/ChatOptionsModal';
+import IcebreakerModal from '../components/chat/IcebreakerModal';
 import { useAppStore } from '../hooks/useAppStore';
 import { useToast } from '../hooks/useToast';
 import {
@@ -82,6 +84,7 @@ export default function ChatPage() {
 
   const [showMediaPicker, setShowMediaPicker] = useState(false);
   const [showChatOptions, setShowChatOptions] = useState(false);
+  const [showIcebreaker, setShowIcebreaker] = useState(false);
   const [highlightId, setHighlightId] = useState(null);
 
   const dmEndRef = useRef(null);
@@ -159,11 +162,11 @@ export default function ChatPage() {
     setTimeout(() => setHighlightId(null), 1300);
   };
 
-  const handleSendDm = async (contentOverride = null) => {
+  const handleSendDm = async (contentOverride = null, replyOverride = undefined) => {
     if (!activeMatch) return;
     const text = (contentOverride ?? dmInput).trim();
     if (!text) return;
-    const replyId = dmReply?.id || null;
+    const replyId = replyOverride !== undefined ? replyOverride : (dmReply?.id || null);
     if (!contentOverride) setDmInput('');
     setDmReply(null);
 
@@ -560,6 +563,7 @@ export default function ChatPage() {
                           quoteContent={m.reply_content}
                           onJumpQuote={() => jumpToMessage(`gm-${m.reply_to_id}`)}
                           onReply={() => setGlobalReply(m)}
+                          onAnswerGame={(answerText) => handleSendGlobal(answerText)}
                           onDelete={
                             mine || isAdmin
                               ? () => {
@@ -606,6 +610,16 @@ export default function ChatPage() {
                 title="Emoji, Sticker, GIF"
               >
                 <Smile size={19} />
+              </button>
+              <button
+                type="button"
+                className="icon-circle"
+                style={{ width: 38, height: 38, color: 'var(--primary)' }}
+                onClick={() => setShowIcebreaker(true)}
+                title="Mini game phá băng (Thật hay Thách / Chọn 1 trong 2)"
+                aria-label="Mini game phá băng"
+              >
+                <Gamepad2 size={19} />
               </button>
               <input
                 className="input"
@@ -684,9 +698,17 @@ export default function ChatPage() {
                   <h4 style={{ fontSize: 16, fontWeight: 800 }}>
                     Bạn và {activeMatch.display_name} đã tương hợp!
                   </h4>
-                  <p className="text-sm text-muted" style={{ marginTop: 4 }}>
-                    Hãy gửi một sticker hoặc lời chào mở đầu nhé 👋
+                  <p className="text-sm text-muted" style={{ marginTop: 4, marginBottom: 14 }}>
+                    Hãy gửi một sticker hoặc chơi mini game phá băng nhé 👋
                   </p>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => setShowIcebreaker(true)}
+                  >
+                    <Gamepad2 size={15} />
+                    <span>Chơi Thật hay Thách / Chọn 1 trong 2</span>
+                  </button>
                 </div>
               ) : (
                 dmMessages.map((msg) => {
@@ -710,6 +732,7 @@ export default function ChatPage() {
                       quoteContent={orig?.content}
                       onJumpQuote={() => orig && jumpToMessage(`dm-${orig.id}`)}
                       onReply={() => setDmReply(msg)}
+                      onAnswerGame={(answerText) => handleSendDm(answerText, msg.id)}
                       highlighted={highlightId === idAttr}
                     />
                   );
@@ -747,6 +770,16 @@ export default function ChatPage() {
                 title="Emoji, Sticker, GIF"
               >
                 <Smile size={19} />
+              </button>
+              <button
+                type="button"
+                className="icon-circle"
+                style={{ width: 38, height: 38, color: 'var(--primary)' }}
+                onClick={() => setShowIcebreaker(true)}
+                title="Mini game phá băng (Thật hay Thách / Chọn 1 trong 2)"
+                aria-label="Mini game phá băng"
+              >
+                <Gamepad2 size={19} />
               </button>
               <input
                 className="input"
@@ -804,6 +837,16 @@ export default function ChatPage() {
           if (!confirm('Chặn người dùng này? Hai bạn sẽ không thấy nhau nữa.')) return;
           setShowChatOptions(false);
           await blockUser(activeMatch.partner_id);
+        }}
+      />
+
+      <IcebreakerModal
+        open={showIcebreaker}
+        partnerName={chatMode === 'global' ? 'cả sảnh' : activeMatch?.display_name}
+        onClose={() => setShowIcebreaker(false)}
+        onSendGame={(gameCode) => {
+          if (chatMode === 'global') handleSendGlobal(gameCode);
+          else handleSendDm(gameCode);
         }}
       />
     </section>
